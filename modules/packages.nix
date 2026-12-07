@@ -8,7 +8,9 @@
     curl
     nano
     kitty
-    wofi
+    gh
+    openssh
+    rsync
   ];
 }
 

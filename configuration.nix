@@ -11,6 +11,9 @@
     ./modules/bluetooth.nix
     ./modules/input.nix
     ./modules/helium.nix
+    ./modules/gaming.nix
+    ./modules/storage.nix
+    ./modules/samba.nix
   ];
 
   networking.hostName = "nixos";

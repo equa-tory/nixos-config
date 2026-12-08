@@ -3,6 +3,8 @@
 {
   imports = [
     ./zsh.nix
+    ./kitty.nix
+    ./nvim.nix
   ];
 
   home.username = "equa";

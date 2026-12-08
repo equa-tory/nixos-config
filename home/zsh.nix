@@ -13,5 +13,22 @@
       path = "${config.home.homeDirectory}/.zsh_history";
       share = true;
     };
+
+    plugins = [
+      {
+        name = "powerlevel10k";
+        src = pkgs.zsh-powerlevel10k;
+        file = "share/zsh-powerlevel10k/powerlevel10k.zsh-theme";
+      }
+    ];
+
+    initContent = ''
+      source ~/.p10k.zsh
+      source ~/.config/dotfiles/shellrc
+    '';
   };
+
+  home.file.".p10k.zsh".source = ./zsh/.p10k.zsh;
+
+  xdg.configFile."dotfiles/shellrc".source = ./zsh/shellrc;
 }

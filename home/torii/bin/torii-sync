@@ -52,7 +52,7 @@ reopen_helium() {
     # the first window starts the browser: give it time to take the profile lock, so the others join it instead of starting a second one
     if [ "$first" = 1 ]; then for _ in $(seq 1 20); do [ -L "$HOME/.config/net.imput.helium/SingletonLock" ] && break; sleep 0.5; done; sleep 3; first=0; else sleep 1; fi
   done < "$REOPEN"
-  [ "$(ps -eo args= | grep -E '^/opt/helium-browser-bin/helium( |$)' | grep -vc -- '--type=')" -le 1 ] || echo "  !! two Helium processes are running on one profile: close all Helium windows and open them again"
+  [ "$(ps -eo comm=,args= | grep -E '^helium( |$)' | grep -vc -- '--type=')" -le 1 ] || echo "  !! two Helium processes are running on one profile: close all Helium windows and open them again"
 }
 needs_helium() { case " $* " in *" helium "*|*" webapps "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -164,7 +164,7 @@ PY
     mkdir -p "$HOME/.cache/torii"; rm -rf "$dst"
     if [ -d "$HOME/.config/net.imput.helium" ]; then mv "$HOME/.config/net.imput.helium" "$dst"; fi
     mkdir -p "$HOME/.config/net.imput.helium"
-    if rsync -a -e "ssh -o ConnectTimeout=6 -o BatchMode=yes" "equa@192.168.1.50:torii-private/snapshots/helium/$name/" "$HOME/.config/net.imput.helium/"; then
+    if rsync -a -e "ssh -o ConnectTimeout=6 -o BatchMode=yes" "equa@192.168.1.50:torii-private/snapshots/helium-nixos/$name/" "$HOME/.config/net.imput.helium/"; then
       echo "  restored"
     else
       echo "  !! copy failed, putting the old profile back"; rm -rf "$HOME/.config/net.imput.helium"; [ -d "$dst" ] && mv "$dst" "$HOME/.config/net.imput.helium"

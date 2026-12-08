@@ -12,6 +12,7 @@
     ./quickshell.nix
     ./torii.nix
     ./apps.nix
+    ./proxy.nix
   ];
 
   services.udiskie = {

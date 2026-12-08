@@ -5,6 +5,7 @@
     ./zsh.nix
     ./kitty.nix
     ./nvim.nix
+    ./hyprland.nix
   ];
 
   home.username = "equa";

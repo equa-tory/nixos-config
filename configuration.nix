@@ -14,6 +14,7 @@
     ./modules/gaming.nix
     ./modules/storage.nix
     ./modules/samba.nix
+    ./modules/maintenance.nix
   ];
 
   networking.hostName = "nixos";

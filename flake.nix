@@ -37,7 +37,8 @@
           environment.systemPackages = [
             (helium.packages.x86_64-linux.default.override {
               flags = [
-                "--proxy-server=http://127.0.0.1:10808"
+                "--proxy-server=socks5://127.0.0.1:10808"
+                "--proxy-bypass-list=localhost;127.0.0.1;192.168.0.0/16;*.lan;<local>"
               ];
             })
             inputs.codex-cli.packages.x86_64-linux.default

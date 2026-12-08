@@ -26,6 +26,14 @@
       source ~/.p10k.zsh
       source ~/.config/dotfiles/shellrc
 
+      rebuild() {
+        (
+          cd ~/nixos-config &&
+          git add flake.nix modules configuration.nix home &&
+          sudo nixos-rebuild switch --flake .#nixos
+        )
+      }
+
       bindkey -e
       bindkey '^A' beginning-of-line
       bindkey '^E' end-of-line
@@ -34,6 +42,8 @@
       bindkey '^[[3~' delete-char
       bindkey '^[[H' beginning-of-line
       bindkey '^[[F' end-of-line
+
+      bindkey '^[[3;5~' kill-word
     '';
   };
 

@@ -1,10 +1,14 @@
-{ pkgs, ... }:
+{ pkgs, inputs, ... }:
 
+let
+  unstable = inputs.nixpkgs-unstable.legacyPackages.${pkgs.system};
+in
 {
-  environment.systemPackages = with pkgs; [
-    v2rayn
-    xray
-    sing-box
+  environment.systemPackages = [
+    unstable.v2rayn
+    unstable.bashInteractive
+    unstable.xray
+    unstable.sing-box
   ];
 
   environment.sessionVariables = {

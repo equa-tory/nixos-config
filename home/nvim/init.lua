@@ -146,16 +146,23 @@ require("lazy").setup({
   -- Syntax highlighting
   {
     "nvim-treesitter/nvim-treesitter",
-    branch = "master",
+    branch = "main",
+    lazy = false,
     build = ":TSUpdate",
     config = function()
-      require("nvim-treesitter.configs").setup({
-        ensure_installed = {
-          "python", "c_sharp", "c", "cpp", "javascript", "typescript",
-          "json", "html", "css", "lua", "vim", "vimdoc", "bash", "markdown",
-        },
-        highlight = { enable = true },
-        indent = { enable = true },
+      require("nvim-treesitter").setup({})
+
+      require("nvim-treesitter").install({
+        "python", "c_sharp", "c", "cpp", "javascript", "typescript",
+        "json", "html", "css", "lua", "vim", "vimdoc", "bash", "markdown",
+      })
+
+      vim.api.nvim_create_autocmd("FileType", {
+        callback = function()
+          pcall(vim.treesitter.start)
+          vim.bo.indentexpr =
+            "v:lua.require'nvim-treesitter'.indentexpr()"
+        end,
       })
     end,
   },
@@ -166,7 +173,12 @@ require("lazy").setup({
   { "catgoose/nvim-colorizer.lua", opts = {} },
 
   -- Language servers
-  { "mason-org/mason.nvim", opts = {} },
+  {
+    "mason-org/mason.nvim",
+    opts = {
+      PATH = "skip",
+    },
+  },
   { "neovim/nvim-lspconfig" },
   {
     "mason-org/mason-lspconfig.nvim",

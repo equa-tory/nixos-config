@@ -174,7 +174,7 @@ for _, key in ipairs({ "C", "V", "X", "Z", "A" }) do
         if torii_panel_open() then hl.exec_cmd(qs_text .. action); return end
         local w = hl.get_active_window()
         local mods = "CTRL"
-        if w and w.class == "kitty" then
+        if w and (w.class == "kitty" or w.class == "torii-float") then
             -- terminals: Ctrl+C would kill the running program, so only copy/paste,
             -- using the terminal's own Ctrl+Shift variants
             if key ~= "C" and key ~= "V" then return end

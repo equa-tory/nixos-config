@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # torii-helium-backup now | list | timer on|off|status  -  dated copies of the Helium profile on the home server
 #
-#   now       copy the profile (no caches) to torii-private/snapshots/helium/<date>_<time>/ on the server; unchanged files are
+#   now       copy the profile (no caches) to torii-private/snapshots/helium-nixos/<date>_<time>/ on the server; unchanged files are
 #             hard links of the last copy, so a copy costs only what changed. The newest 7 are kept.
 #   list      the copies, newest first (JSON for the launcher: Install > Sync torii > Restore Helium)
 #   timer on  a daily copy (systemd user timer torii-helium-backup.timer, 20 minutes after login and then every day)
@@ -10,7 +10,7 @@
 # worth nothing) and the copies are never overwritten, so an older one is still there when the newest turns out bad.
 set -uo pipefail
 SRV="${HELIUM_BACKUP_DST:-equa@192.168.1.50}"
-DIR="${HELIUM_BACKUP_DIR:-torii-private/snapshots/helium}"
+DIR="${HELIUM_BACKUP_DIR:-torii-private/snapshots/helium-nixos}"
 KEEP=7
 PROFILE="$HOME/.config/net.imput.helium"
 SSH=(ssh -o ConnectTimeout=6 -o BatchMode=yes "$SRV")
@@ -22,7 +22,7 @@ case "${1:-}" in
     flock -n 9 || { echo "a copy is already running"; exit 0; }
     [ -d "$PROFILE/Default" ] || { echo "no Helium profile yet"; exit 0; }
     # browser processes (not helpers) on the shared profile: web apps with their own --user-data-dir do not count
-    n=$(ps -eo args= | grep -E '^/opt/helium-browser-bin/helium( |$)' | grep -v -- '--type=' | grep -vc -- '--user-data-dir')
+    n=$(ps -eo comm=,args= | grep -E '^helium( |$)' | grep -v -- '--type=' | grep -vc -- '--user-data-dir')
     [ "$n" -le 1 ] || { echo "$n Helium browsers run on one profile: not copying a possibly damaged profile"; exit 1; }
     stamp=$(date +%Y-%m-%d_%H%M%S)
     "${SSH[@]}" "mkdir -p '$DIR/$stamp'" || { echo "the server is not reachable"; exit 1; }

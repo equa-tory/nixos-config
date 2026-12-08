@@ -18,6 +18,7 @@
     nil
     omnisharp-roslyn
     dotnet-sdk
+    tree-sitter
   ];
 
   home.sessionVariables.EDITOR = "nvim";

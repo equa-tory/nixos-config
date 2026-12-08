@@ -110,10 +110,12 @@
   },
   {
     "class": "v2rayN",
-    "name": "v2rayN - V7.24.8 - X64",
-    "float": true,
+    "name": "v2rayN - V7.19.4 - X64",
+    "float": false,
     "silent": true,
-    "remember": true
+    "remember": false,
+    "autostart": true,
+    "exec": "desktop:v2rayn.desktop"
   },
   {
     "class": "steam_app_1262350",

@@ -17,6 +17,8 @@
     sqlitebrowser
     umu-launcher
     libarchive
+    vdirsyncer
+    khal
 
     (zathura.override {
       plugins = [ zathuraPkgs.zathura_pdf_mupdf ];

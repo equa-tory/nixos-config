@@ -41,6 +41,9 @@ o.set("x", "<C-/>", "gc", { remap = true, desc = "Comment selection" })
 o.set("n", "<leader>/", "gcc", { remap = true, desc = "Comment line" })
 o.set("x", "<leader>/", "gc", { remap = true, desc = "Comment selection" })
 o.set({ "n", "x" }, ";", ":", { desc = "Command line without Shift" })
+o.set("n", "<leader>p", '"+p`[v`]=', {
+    desc = "Paste and auto-indent",
+})
 -- <leader>= makes the buffer (or the selection) look normal: a one-line JSON / minified code / run-together text becomes
 -- readable. prettier when it is installed, jq for JSON, the language server's formatter, xmllint for xml / html, text is
 -- re-wrapped at 80 columns, anything else is re-indented.

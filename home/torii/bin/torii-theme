@@ -260,7 +260,7 @@ def override_for(image):
 def icon_theme(dark):
     """Papirus (soft, rounded) when it is installed, else Breeze. "Papirus-Torii" is Papirus with folders in the accent colour
     (made by folder_icons below)."""
-    if Path("/usr/share/icons/Papirus").is_dir():
+    if Path("/etc/profiles/per-user/equa/share/icons/Papirus").is_dir():
         return "Papirus-Torii"
     return "breeze-dark" if dark else "breeze"
 
@@ -284,7 +284,7 @@ def folder_icons(tokens):
     """~/.local/share/icons/Papirus-Torii: inherits Papirus-Dark/Light and points every blue folder icon at the folder colour
     that matches the accent (what papirus-folders does, but in your home, no root needed)."""
     base = "Papirus-Dark" if tokens.get("mode") != "light" else "Papirus-Light"
-    src = Path("/usr/share/icons") / base
+    src = Path("/etc/profiles/per-user/equa/share/icons") / base
     dst = HOME / ".local/share/icons/Papirus-Torii"
     colour = folder_colour(tokens["accent"])
     marker = dst / ".torii-folder"
@@ -323,7 +323,7 @@ def folder_icons(tokens):
 
 def widget_style():
     """Darkly (rounded, soft Qt style that follows the KDE colour scheme) when it is installed, else Fusion."""
-    for d in ("/usr/lib/qt6/plugins/styles", "/usr/lib64/qt6/plugins/styles"):
+    for d in ("/usr/lib/qt6/plugins/styles", "/etc/profiles/per-user/equa/lib/qt-6/plugins/styles"):
         if any(Path(d).glob("darkly*")):
             return "Darkly"
     return "Fusion"

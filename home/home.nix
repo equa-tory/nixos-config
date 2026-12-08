@@ -7,6 +7,11 @@
     ./nvim.nix
     ./hyprland.nix
     ./theme.nix
+    ./dolphin.nix
+    ./mime.nix
+    ./quickshell.nix
+    ./torii.nix
+    ./apps.nix
   ];
 
   home.username = "equa";

@@ -1,0 +1,39 @@
+[ContextMenu]
+ShowCopyMoveMenu=false
+
+[DetailsMode]
+IconSize=48
+PreviewSize=22
+
+[General]
+BrowseThroughArchives=false
+ConfirmClosingMultipleTabs=false
+GlobalViewProps=true
+HomeUrl=file:///home/equa/Downloads
+OpenExternallyCalledFolderInNewTab=false
+RememberOpenedTabs=false
+ShowFullPath=false
+ShowFullPathInTitlebar=false
+ShowStatusBar=false
+ShowToolTips=false
+SplitView=false
+Version=202
+ViewPropsTimestamp=2026,10,18,16,6,14.105
+
+[IconsMode]
+IconSize=112
+PreviewSize=144
+
+[KFileDialog Settings]
+Places Icons Auto-resize=false
+Places Icons Static Size=22
+
+[MainWindow]
+MenuBar=Disabled
+StatusBar=Disabled
+
+[PreviewSettings]
+Plugins=directorythumbnail,imagethumbnail,jpegthumbnail,svgthumbnail,ffmpegthumbs,audiothumbnail,comicbookthumbnail,ebookthumbnail,textthumbnail,opendocumentthumbnail,windowsexethumbnail,windowsimagethumbnail,rawthumbnail,kraorathumbnail,blenderthumbnail,exrthumbnail,gsthumbnail,mobithumbnail,djvuthumbnail,appimagethumbnail
+
+[Toolbar mainToolBar]
+ToolButtonStyle=IconOnly

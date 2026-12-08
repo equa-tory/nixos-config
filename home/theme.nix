@@ -13,4 +13,12 @@
     color-scheme = "prefer-dark";
     gtk-theme = "adw-gtk3-dark";
   };
+
+  home.pointerCursor = {
+    package = pkgs.bibata-cursors;
+    name = "Bibata-Modern-Ice";
+    size = 24;
+    gtk.enable = true;
+    x11.enable = true;
+  };
 }

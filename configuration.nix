@@ -10,6 +10,7 @@
     ./modules/shell.nix
     ./modules/bluetooth.nix
     ./modules/input.nix
+    ./modules/helium.nix
   ];
 
   networking.hostName = "nixos";

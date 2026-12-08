@@ -32,4 +32,7 @@
   xdg.portal.extraPortals = [
     pkgs.xdg-desktop-portal-gtk
   ];
+
+  services.udisks2.enable = true;
+  services.gvfs.enable = true;
 }

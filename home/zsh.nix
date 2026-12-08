@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, pkgs, lib, ... }:
 
 {
   programs.zsh = {
@@ -22,9 +22,18 @@
       }
     ];
 
-    initContent = ''
+    initContent = ''  
       source ~/.p10k.zsh
       source ~/.config/dotfiles/shellrc
+
+      bindkey -e
+      bindkey '^A' beginning-of-line
+      bindkey '^E' end-of-line
+      bindkey '^[[1;5D' backward-word
+      bindkey '^[[1;5C' forward-word
+      bindkey '^[[3~' delete-char
+      bindkey '^[[H' beginning-of-line
+      bindkey '^[[F' end-of-line
     '';
   };
 

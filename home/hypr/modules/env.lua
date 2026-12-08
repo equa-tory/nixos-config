@@ -26,3 +26,13 @@ hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 --hl.env("GBM_BACKEND", "nvidia-drm")
 hl.env("LIBVA_DRIVER_NAME", "nvidia")
 hl.env("LIBVA_DRIVER_NAME", "nvidia")
+
+-- Cursor
+hl.env("XCURSOR_THEME", "Bibata-Modern-Ice")
+hl.env("XCURSOR_SIZE", "24")
+
+hl.config({
+    cursor = {
+        enable_hyprcursor = false,
+    },
+})

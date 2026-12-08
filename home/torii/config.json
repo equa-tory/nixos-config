@@ -152,7 +152,7 @@
     "expand": "side"
   },
   "sounds": {
-    "notification": "waterdrop.ogg",
+    "notification": "",
     "reminder": ""
   },
   "widgets": {

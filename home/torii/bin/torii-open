@@ -11,7 +11,14 @@ set -uo pipefail
 
 STATE="${TORII_STATE:-$HOME/.local/state/torii}"
 CHOICES="$STATE/open-apps.conf"
-APPDIRS=(/usr/share/applications "$HOME/.local/share/applications" /var/lib/flatpak/exports/share/applications "$HOME/.local/share/flatpak/exports/share/applications")
+APPDIRS=(
+  "$HOME/.local/share/applications"
+  "/etc/profiles/per-user/$USER/share/applications"
+  /run/current-system/sw/share/applications
+  /usr/share/applications
+  /var/lib/flatpak/exports/share/applications
+  "$HOME/.local/share/flatpak/exports/share/applications"
+)
 
 KINDS='
 video|mp4 mkv webm avi mov flv wmv m4v mpg mpeg ts m2ts ogv 3gp|mpv.desktop vlc.desktop
@@ -163,7 +170,7 @@ DESK
       [[ -n $k ]] || continue
       for e in $exts; do
         # every mime type the shared database has for this extension (globs2: weight:mime:glob)
-        for m in $(awk -F: -v g="*.$e" 'tolower($3)==g {print $2}' /usr/share/mime/globs2 2>/dev/null | sort -u); do
+        for m in $(awk -F: -v g="*.$e" 'tolower($3)==g {print $2}' /run/current-system/sw/share/mime/globs2 2>/dev/null | sort -u); do
           case "$m" in application/octet-stream|inode/*) continue ;; esac
           [[ $k == text && $m != text/* && $m != application/json && $m != application/xml && $m != application/x-shellscript ]] && continue
           xdg-mime default torii-open.desktop "$m" 2>/dev/null

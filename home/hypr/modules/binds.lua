@@ -20,7 +20,7 @@ local defaults = torii_defaults()
 terminal = defaults.TORII_TERMINAL or "kitty"
 fileManager = defaults.TORII_FILES or "dolphin"
 menu = "hyprlauncher"
-browser = defaults.TORII_BROWSER or "helium-browser"
+browser = defaults.TORII_BROWSER or "helium"
 
 
 ---------------------

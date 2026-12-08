@@ -16,7 +16,12 @@ from pathlib import Path
 HOME = Path.home()
 STATE = Path(os.environ.get("TORII_STATE", HOME / ".local/state/torii"))
 ENV = STATE / "defaults.env"
-APP_DIRS = [Path("/usr/share/applications"), HOME / ".local/share/applications"]
+APP_DIRS = [
+    Path("/usr/share/applications"),
+    Path("/run/current-system/sw/share/applications"),
+    Path("/etc/profiles/per-user") / HOME.name / "share/applications",
+    HOME / ".local/share/applications",
+]
 CATEGORY = {"browser": "WebBrowser", "files": "FileManager", "terminal": "TerminalEmulator"}
 KEY = {"browser": "TORII_BROWSER", "files": "TORII_FILES", "terminal": "TORII_TERMINAL", "editor": "EDITOR"}
 EDITORS = [("nvim", "Neovim"), ("vim", "Vim"), ("nano", "Nano"), ("micro", "Micro"), ("hx", "Helix"), ("emacs", "Emacs")]

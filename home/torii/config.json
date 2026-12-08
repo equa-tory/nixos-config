@@ -1,0 +1,208 @@
+{
+  "notch": {
+    "shape": "floating",
+    "opacity": 1,
+    "radius": 16,
+    "height": 30,
+    "gap": 6,
+    "clockDate": true,
+    "windowGrid": true
+  },
+  "workspaces": {
+    "count": 4
+  },
+  "weather": {
+    "location": "",
+    "lat": 0,
+    "lon": 0,
+    "refreshMin": 20,
+    "proxy": "http://127.0.0.1:10808"
+  },
+  "wallpaper": {
+    "dir": "~/Pictures/wallpapers",
+    "transitionMs": 600,
+    "shuffle": "off",
+    "noShuffle": [
+      "05.jpg",
+      "HVx6uWNbUAArVBd.jpeg",
+      "mahiru-shiina-christmas-eve.960x540.mp4",
+      "mahiru-shiina-sakura-whisper.960x540.mp4",
+      "sig_wallpaper.jpg",
+      "wp12027008-3506138153.png",
+      "9770644-2067660354.png"
+    ]
+  },
+  "theme": {
+    "tint": 0.15
+  },
+  "apps": {
+    "dir": "~/apps"
+  },
+  "quicklinks": "~/.config/torii/quicklinks.json",
+  "font": {
+    "family": "JetBrainsMono Nerd Font",
+    "size": 13
+  },
+  "automove": {
+    "from": "~/Downloads",
+    "to": "/mnt/mass/Media_MASS/Photo/inbox",
+    "unzipTo": "/mnt/mass/Media_MASS/Photo/inbox/_"
+  },
+  "launcher": {
+    "rememberBack": true,
+    "rememberForward": false,
+    "menuHistory": true,
+    "placeholder": "Search apps  \u00b7  \u2193 opens the menus",
+    "searchHidden": [
+      "setup/rules",
+      "learn",
+      "learn/lhypr",
+      "learn/ltmux",
+      "learn/lnvim",
+      "trigger/transcode",
+      "setup/widgets",
+      "remove/webapp",
+      "remove/tui",
+      "trigger/capture"
+    ],
+    "custom": {
+      "apps/app:org.telegram.desktop": {
+        "hide": true,
+        "name": "Telegram",
+        "where": ""
+      },
+      "apps/app:torii-web-discord": {
+        "name": "Discord",
+        "pin": 1792422759392,
+        "where": ""
+      },
+      "apps/app:torii-web-homeflix": {
+        "alias": "video",
+        "name": "Homeflix",
+        "where": ""
+      },
+      "apps/app:torii-web-telegram": {
+        "name": "Telegram",
+        "pin": 1792436632860,
+        "where": ""
+      },
+      "apps/app:torii-web-watchcat": {
+        "alias": "stats",
+        "name": "Watchcat",
+        "where": ""
+      },
+      "apps/portable:/home/equa/apps/codex-cli": {
+        "alias": "cx",
+        "name": "Codex CLI",
+        "where": ""
+      },
+      "apps/portable:/home/equa/apps/dorm": {
+        "alias": "dd",
+        "name": "dorm",
+        "where": ""
+      },
+      "homeassistant/light.0xa4c1387ab89700bc": {
+        "name": "RGB2",
+        "pin": 1794093120817,
+        "where": "Home Assistant"
+      },
+      "homeassistant/switch.0xa4c138b93aaf6287_left": {
+        "name": "\u0421\u043f\u043e\u0442\u044b",
+        "pin": 1794093110549,
+        "where": ""
+      },
+      "homeassistant/switch.0xa4c138b93aaf6287_right": {
+        "name": "\u041b\u044e\u0441\u0442\u0440\u0430",
+        "pin": 1794093146256,
+        "where": "Home Assistant"
+      },
+      "install/appopts/tui:Codex CLI": {
+        "alias": "cxx",
+        "name": "Codex CLI",
+        "where": "Edit web apps and TUIs"
+      },
+      "link:aur": {
+        "hide": true,
+        "name": "AUR",
+        "where": ""
+      },
+      "setup/rules": {
+        "alias": "window rule",
+        "name": "App rules",
+        "where": "Setup"
+      },
+      "setup/rules/addfocused": {
+        "bind": "ALT + SHIFT + P",
+        "name": "Add the focused app",
+        "where": ""
+      },
+      "todo": {
+        "name": "Todo",
+        "pin": 1792527123545,
+        "where": ""
+      },
+      "trigger/automove": {
+        "name": "File auto mover",
+        "pin": 1792436427507,
+        "where": "Trigger"
+      }
+    }
+  },
+  "notifications": {
+    "expand": "side"
+  },
+  "sounds": {
+    "notification": "waterdrop.ogg",
+    "reminder": ""
+  },
+  "widgets": {
+    "left": [
+      "language",
+      "claude",
+      "letters",
+      "special",
+      "weather"
+    ],
+    "right": [
+      "workspaces",
+      "codex"
+    ],
+    "off": [
+      "battery"
+    ],
+    "openOnly": [],
+    "always": []
+  },
+  "capture": {
+    "freeze": true,
+    "rec": {
+      "micGain": 1,
+      "folder": false,
+      "apps": [
+        "deadlock.exe",
+        "Helium"
+      ],
+      "lanes": false
+    },
+    "audio": {
+      "apps": [
+        "Helium"
+      ],
+      "mic": true
+    }
+  },
+  "limine": {
+    "image": "/home/equa/Pictures/wallpapers/sig_wallpaper.jpg",
+    "blur": 2.5
+  },
+  "install": {
+    "track": false
+  },
+  "audio": {
+    "pinnedOutput": "bluez_output.08_FF_44_3E_1D_AA.1",
+    "pinnedLabel": "Alex\u2019s AirPods Max",
+    "appModes": {
+      "SIGNALIS.exe": "focus"
+    }
+  }
+}

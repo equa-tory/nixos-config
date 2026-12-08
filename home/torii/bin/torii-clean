@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""torii-clean list | run <id>... | big [min-MB] | trash <path>  -  free disk space: caches, logs, Docker, big files.
+
+  list           JSON: the things that can be cleaned, with their size now
+  run <id>...    clean them (ids from `list`; `safe` = every safe one); prints what was freed. Root parts ask for sudo,
+                 so run it in a terminal (the launcher does)
+  big [MB]       JSON: the largest files (default >= 100 MB) in Downloads, Documents, Videos, Pictures, Desktop, Music
+  trash <path>   move a file to the trash (it can be restored from there), nothing is deleted for good
+
+What is cleaned (nothing outside these):
+  trash      ~/.local/share/Trash
+  cache      known safe folders in ~/.cache (yay, pip, npm, go build, ...), not browser profiles, thumbnails or shader caches
+  pacman     downloaded package files, the latest 2 versions of each stay (paccache), or everything old via pacman -Sc
+  journal    systemd journal reduced to 200 MB and 2 weeks
+  coredumps  /var/lib/systemd/coredump
+  docker     unused images, stopped containers, networks and build cache (docker system prune -af)
+  orphans    packages nothing needs any more (listed, removed after you confirm in the terminal)
+  downloads  ~/Downloads, moved to the trash after you type yes (never part of `safe`)
+  tmp        files in /tmp (yours) and /var/tmp that nobody touched for 3 days; newer files and running programs' sockets stay
+Everything else (anything not in this list) is never touched.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+# thumbnails (Dolphin's previews of videos and pictures on slow disks) and shader caches (games stutter while they are built
+# again) are left alone: they are only a few hundred MB and cost a lot of time to rebuild
+SAFE_CACHE = ["yay", "paru", "pip", "npm", "pnpm", "yarn",
+              "go-build", "electron", "node-gyp", "fontconfig", "ccache", "sccache", "pre-commit", "cargo", "typescript",
+              "gstreamer-1.0", "kitty", "pipx", "uv", "bun", "deno"]
+BIG_DIRS = ["Downloads", "Documents", "Videos", "Video", "Pictures", "Photo", "Photos", "Desktop", "Music"]
+
+
+def run(*cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def du(path):
+    p = Path(path)
+    if not p.exists():
+        return 0
+    r = run("du", "-sb", "--", str(p))
+    try:
+        return int(r.stdout.split()[0])
+    except (IndexError, ValueError):
+        return 0
+
+
+def human(n):
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if n < 1024 or unit == "TiB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+
+
+def cache_dirs():
+    base = HOME / ".cache"
+    return [base / n for n in SAFE_CACHE if (base / n).is_dir()]
+
+
+def journal_size():
+    r = run("journalctl", "--disk-usage")
+    import re
+    m = re.search(r"([\d.]+)([KMGT])", r.stdout)
+    if not m:
+        return 0
+    return int(float(m.group(1)) * {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3, "T": 1024 ** 4}[m.group(2)])
+
+
+def docker_size():
+    if not shutil.which("docker"):
+        return None
+    r = run("docker", "system", "df", "--format", "{{.Type}}|{{.Reclaimable}}")
+    if r.returncode != 0:
+        return None
+    import re
+    total = 0
+    for line in r.stdout.splitlines():
+        m = re.search(r"\|([\d.]+)([kKMGT]?)B", line)
+        if m:
+            total += float(m.group(1)) * {"": 1, "k": 1e3, "K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}[m.group(2)]
+    return int(total)
+
+
+def pacman_reclaimable():
+    """What `pacman -Sc` would delete: cached package files that are not the installed version (or not installed at all)."""
+    cache = Path("/var/cache/pacman/pkg")
+    if not cache.is_dir():
+        return 0
+    installed = {}
+    for line in run("pacman", "-Q").stdout.splitlines():
+        n, _, v = line.partition(" ")
+        installed[n] = v
+    total = sum(du(d) for d in cache.glob("download-*"))       # unfinished downloads pacman left behind
+    for f in cache.glob("*.pkg.tar*"):
+        if f.name.endswith(".sig"):
+            continue
+        parts = f.name.rsplit("-", 3)                  # name, version, release, arch.pkg.tar.zst
+        if len(parts) < 4:
+            continue
+        name, ver, rel = parts[0], parts[1], parts[2]
+        if installed.get(name) != f"{ver}-{rel}":
+            try:
+                total += f.stat().st_size
+            except OSError:
+                pass
+    return total
+
+
+def old_tmp(root, user_only):
+    """size of the files in a temp folder that nobody touched for 3 days (and, for /tmp, that are yours)"""
+    cmd = ["find", root, "-xdev", "-type", "f", "-mtime", "+3", "-atime", "+3"]
+    if user_only:
+        cmd += ["-user", str(os.getuid())]
+    r = run(*cmd, "-printf", "%s\n")
+    return sum(int(x) for x in r.stdout.split() if x.isdigit())
+
+
+def orphans():
+    r = run("pacman", "-Qdtq")
+    return [x for x in r.stdout.split() if x] if r.returncode == 0 else []
+
+
+def listing():
+    items = [
+        {"id": "trash", "name": "Trash", "size": du(HOME / ".local/share/Trash"), "sub": "~/.local/share/Trash"},
+        {"id": "cache", "name": "App caches", "size": sum(du(d) for d in cache_dirs()), "sub": "~/.cache: yay, pip, npm, go build, ... (not thumbnails or shader caches)"},
+        {"id": "pacman", "name": "Package downloads", "size": pacman_reclaimable(), "sub": "old and uninstalled package files in the pacman cache (installed versions stay)", "root": True},
+        {"id": "journal", "name": "System logs", "size": max(0, journal_size() - 200 * 1024 * 1024), "sub": "the journal above 200 MB (and older than 2 weeks) goes", "root": True},
+        {"id": "tmp", "name": "Old temp files", "size": old_tmp("/tmp", True) + old_tmp("/var/tmp", False),
+         "sub": "files in /tmp (yours) and /var/tmp that nobody touched for 3 days", "root": True},
+        {"id": "coredumps", "name": "Crash dumps", "size": du("/var/lib/systemd/coredump"), "sub": "/var/lib/systemd/coredump", "root": True},
+    ]
+    dl = HOME / "Downloads"
+    if dl.is_dir():
+        items.append({"id": "downloads", "name": "Downloads folder", "size": du(dl), "warn": True,
+                      "sub": "everything in ~/Downloads goes to the trash. Asks first, not part of 'everything safe'"})
+    d = docker_size()
+    if d is not None:
+        items.append({"id": "docker", "name": "Docker", "size": d, "sub": "unused images, containers, build cache"})
+    o = orphans()
+    if o:
+        items.append({"id": "orphans", "name": "Unused packages", "size": 0, "count": len(o), "sub": ", ".join(o[:6]) + (" ..." if len(o) > 6 else ""), "root": True})
+    for i in items:
+        i["human"] = human(i["size"]) if i["size"] else ("%d packages" % i.get("count", 0) if i.get("count") else "empty")
+    return items
+
+
+def _writable(func, path, exc):
+    """read-only folders (go module caches, ...) refuse deletion: make them writable and try again"""
+    try:
+        os.chmod(os.path.dirname(path) or ".", 0o700)
+        os.chmod(path, 0o700)
+        func(path)
+    except OSError:
+        pass
+
+
+def rm_contents(path):
+    p = Path(path)
+    if not p.is_dir():
+        return
+    for child in p.iterdir():
+        try:
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child, onexc=_writable)
+            else:
+                child.unlink()
+        except OSError:
+            pass
+
+
+def sudo(*cmd):
+    return subprocess.run([*os.environ.get("TORII_SUDO", "sudo").split(), *cmd]).returncode
+
+
+def size_of(cid):
+    return next((i["size"] for i in listing() if i["id"] == cid), 0)
+
+
+def clean(cid):
+    before = {cid: size_of(cid)}
+    if cid == "trash":
+        rm_contents(HOME / ".local/share/Trash/files")
+        rm_contents(HOME / ".local/share/Trash/info")
+    elif cid == "cache":
+        for d in cache_dirs():
+            rm_contents(d)
+    elif cid == "pacman":
+        # unfinished downloads (download-XXXX folders) make pacman -Sc fail with "Error reading fd": remove them first
+        sudo("sh", "-c", "rm -rf /var/cache/pacman/pkg/download-*")
+        # then everything but the installed versions (what `pacman -Sc` does); the repository databases stay as they are
+        sudo("pacman", "-Sc", "--noconfirm")
+    elif cid == "journal":
+        sudo("journalctl", "--vacuum-size=200M", "--vacuum-time=2weeks")
+    elif cid == "tmp":
+        # only files nobody touched for 3 days: running programs keep their sockets and fresh files in /tmp
+        run("find", "/tmp", "-xdev", "-type", "f", "-user", str(os.getuid()), "-mtime", "+3", "-atime", "+3", "-delete")
+        run("find", "/tmp", "-xdev", "-mindepth", "1", "-type", "d", "-empty", "-user", str(os.getuid()), "-mtime", "+3", "-delete")
+        sudo("find", "/var/tmp", "-xdev", "-type", "f", "-mtime", "+3", "-atime", "+3", "-delete")
+        sudo("find", "/var/tmp", "-xdev", "-mindepth", "1", "-type", "d", "-empty", "-mtime", "+3", "-delete")
+    elif cid == "coredumps":
+        sudo("sh", "-c", "rm -rf /var/lib/systemd/coredump/*")
+    elif cid == "docker":
+        if shutil.which("docker"):
+            subprocess.run(["docker", "system", "prune", "-af"])
+    elif cid == "downloads":
+        dl = HOME / "Downloads"
+        kids = sorted(dl.iterdir(), key=lambda p: -du(p)) if dl.is_dir() else []
+        if not kids:
+            print("Downloads is empty.")
+        else:
+            print("This moves EVERYTHING in ~/Downloads to the trash (%d items, %s):" % (len(kids), human(du(dl))))
+            for k in kids[:8]:
+                print("   %9s  %s" % (human(du(k)), k.name))
+            if len(kids) > 8:
+                print("   ... and %d more" % (len(kids) - 8))
+            print("You can still restore them from the trash (Dolphin > Trash) until you empty it.")
+            if input("Type yes to continue: ").strip().lower() == "yes":
+                for k in kids:
+                    run("gio", "trash", str(k))
+            else:
+                print("Left as it is.")
+    elif cid == "orphans":
+        o = orphans()
+        if o:
+            print("Unused packages:", " ".join(o))
+            if input("Remove them? [y/N] ").strip().lower() == "y":
+                sudo("pacman", "-Rns", "--noconfirm", *o)
+    else:
+        print("unknown:", cid)
+        return 0
+    freed = max(0, before[cid] - size_of(cid))
+    print(f"{cid}: freed {human(freed)}")
+    return freed
+
+
+def big(min_mb):
+    out = []
+    min_b = int(min_mb) * 1024 * 1024
+    for name in BIG_DIRS:
+        d = HOME / name
+        if not d.is_dir():
+            continue
+        r = run("find", str(d), "-xdev", "-type", "f", "-size", f"+{int(min_mb)}M", "-printf", "%s\t%T@\t%p\n")
+        for line in r.stdout.splitlines():
+            try:
+                size, mtime, path = line.split("\t", 2)
+            except ValueError:
+                continue
+            if int(size) >= min_b:
+                out.append({"path": path, "size": int(size), "human": human(int(size)), "age": int(__import__("time").time() - float(mtime)) // 86400,
+                            "dir": str(Path(path).parent), "name": Path(path).name})
+    out.sort(key=lambda x: -x["size"])
+    return out[:60]
+
+
+def main(a):
+    if a[:1] == ["list"]:
+        print(json.dumps(listing()))
+    elif a[:1] == ["run"] and len(a) >= 2:
+        ids = a[1:]
+        if ids == ["safe"]:
+            have = {i["id"] for i in listing()}
+            ids = [i for i in ("trash", "cache", "pacman", "tmp", "journal", "coredumps", "docker") if i in have]
+        total = sum(clean(i) for i in ids)
+        print(f"\nIn total {human(total)} freed.")
+    elif a[:1] == ["big"]:
+        print(json.dumps(big(a[1] if len(a) > 1 and a[1].isdigit() else 100)))
+    elif a[:1] == ["trash"] and len(a) == 2:
+        p = Path(a[1]).resolve()
+        if HOME not in p.parents or not p.is_file():
+            sys.exit("only files inside your home folder")
+        sys.exit(run("gio", "trash", str(p)).returncode)
+    else:
+        print(__doc__)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

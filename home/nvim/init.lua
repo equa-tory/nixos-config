@@ -15,6 +15,11 @@ o.cursorline = true
 o.scrolloff = 8
 o.updatetime = 250
 o.undofile = true
+o.tabstop = 2
+o.shiftwidth = 2
+o.softtabstop = 2
+o.expandtab = true
+o.colorcolumn = "100"
 -- yank / delete / paste go through the system clipboard (so a yank can be pasted anywhere with Alt+V), when there is one:
 -- wl-copy (Wayland), pbcopy (macOS), xclip, or the terminal itself over ssh (OSC 52)
 if vim.fn.executable("wl-copy") == 1 or vim.fn.executable("pbcopy") == 1 or vim.fn.executable("xclip") == 1

@@ -25,5 +25,13 @@
 
   nixpkgs.config.allowUnfree = true;
 
+  services.openssh = {
+    enable = true;
+    openFirewall = true;
+    settings.PermitRootLogin = "no";
+  };
+
+  nix.settings.auto-optimise-store = true;
+
   system.stateVersion = "26.05";
 }

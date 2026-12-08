@@ -1,0 +1,669 @@
+#!/usr/bin/env python3
+"""torii-theme: derive one token set from a wallpaper and apply it to the whole desktop.
+
+  torii-theme set <image> | next | prev | random | restore | limine | mode [dark|light|toggle] | palette <image> | current | check [image...]
+
+Generated files go to ~/.local/state/torii (never into the repo or stow-managed dirs).
+"""
+import glob
+import hashlib
+import json
+import math
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+STATE = Path(os.environ.get("TORII_STATE", HOME / ".local/state/torii"))
+CACHE = Path(os.environ.get("TORII_CACHE", HOME / ".cache/torii"))
+CONF = Path(os.environ.get("TORII_CONFIG", HOME / ".config/torii"))
+TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
+THEME_DIR = STATE / "theme"
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+VIDEO_EXT = {".mp4", ".webm", ".mkv", ".mov", ".gif"}       # animated wallpapers: the shell plays them, the colours come from one frame
+STILLS = CACHE / "stills"
+VERBOSE = False
+FORCE = False
+
+
+def log(msg):
+    if VERBOSE:
+        print(msg, file=sys.stderr)
+
+
+# ---------------------------------------------------------------- colour math
+def srgb_to_lin(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def lin_to_srgb(c):
+    c = max(0.0, c)
+    return 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+
+
+def hex_to_rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+def rgb_to_hex(rgb):
+    return "#" + "".join(f"{round(min(1, max(0, c)) * 255):02x}" for c in rgb)
+
+
+def rgb_to_oklch(rgb):
+    r, g, b = (srgb_to_lin(c) for c in rgb)
+    l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
+    a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+    bb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+    return L, math.hypot(a, bb), math.degrees(math.atan2(bb, a)) % 360
+
+
+def _oklch_lin(L, C, H):
+    a, b = C * math.cos(math.radians(H)), C * math.sin(math.radians(H))
+    l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    return (4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+            -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+            -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+
+
+def oklch_to_hex(L, C, H):
+    """Gamut-map by lowering chroma until the colour fits in sRGB."""
+    L = min(1.0, max(0.0, L))
+    inside = lambda c: all(-1e-4 <= v <= 1 + 1e-4 for v in _oklch_lin(L, c, H))
+    if not inside(0.0):
+        C = 0.0
+    elif not inside(C):
+        lo, hi = 0.0, C
+        for _ in range(24):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if inside(mid) else (lo, mid)
+        C = lo
+    return rgb_to_hex(tuple(lin_to_srgb(v) for v in _oklch_lin(L, C, H)))
+
+
+def luminance(hexc):
+    r, g, b = (srgb_to_lin(c) for c in hex_to_rgb(hexc))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    la, lb = sorted((luminance(a), luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+# ------------------------------------------------------------------- tokens
+def read_config():
+    try:
+        return json.loads((CONF / "config.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def build_tokens(accent_src, tint, accent_override=None, mode="dark", others=None):
+    """accent_src: raw hex from the wallpaper, others: its secondary/tertiary. Returns the one token set."""
+    L0, C0, hue = rgb_to_oklch(hex_to_rgb(accent_src))
+    tint = min(1.0, max(0.0, tint))
+    dark = mode != "light"
+    n = lambda L, c=1.0: oklch_to_hex(L, tint * 0.03 * c, hue)
+
+    if dark:
+        t = {
+            "bg": n(0.10 * tint, 0.4) if tint else "#000000",
+            "surface": n(0.17 + 0.05 * tint), "surface2": n(0.22 + 0.05 * tint),
+            "overlay": n(0.27 + 0.04 * tint), "border": n(0.32),
+            "muted": n(0.52, 0.6), "subtle": n(0.64, 0.6), "fgDim": n(0.78, 0.5), "fg": n(0.93, 0.3),
+        }
+        lo, hi, step = 0.68, 0.82, 0.02
+    else:
+        t = {
+            "bg": n(0.985, 0.5), "surface": n(0.95), "surface2": n(0.92), "overlay": n(0.89),
+            "border": n(0.84), "muted": n(0.58, 0.6), "subtle": n(0.48, 0.6),
+            "fgDim": n(0.38, 0.5), "fg": n(0.20, 0.3),
+        }
+        lo, hi, step = 0.45, 0.62, -0.02
+
+    if accent_override:
+        accent = accent_override.lower()
+        aL, aC, aH = rgb_to_oklch(hex_to_rgb(accent))
+    else:
+        aL = min(hi, max(lo, L0))
+        aC = max(0.09, C0)
+        aH = hue
+        accent = oklch_to_hex(aL, aC, aH)
+        aL, aC, aH = rgb_to_oklch(hex_to_rgb(accent))
+    # readable on the background; nudge a hand-picked accent until it is
+    while contrast(accent, t["bg"]) < 4.5 and 0.05 < aL < 0.97:
+        aL += step
+        accent = oklch_to_hex(aL, aC, aH)
+    t["accent"] = accent
+    t["accentDim"] = oklch_to_hex(aL - 0.17 if dark else aL + 0.17, aC * 0.8, aH)
+    on = oklch_to_hex(0.16 if dark else 0.985, tint * 0.02, aH)
+    t["accentFg"] = on if contrast(on, accent) >= 4.5 else ("#000000" if dark else "#ffffff")
+
+    def semantic(h, L=None, C=0.14):
+        L = L if L is not None else (0.76 if dark else 0.52)
+        # pull the fixed hue 8 % towards the accent so everything feels like one palette
+        d = ((aH - h + 180) % 360) - 180
+        return oklch_to_hex(L, C, (h + 0.08 * d) % 360)
+
+    sem = {"red": 25, "orange": 55, "yellow": 95, "green": 145, "cyan": 200, "blue": 255, "magenta": 330}
+    for name, h in sem.items():
+        t[name] = semantic(h)
+
+    bright = lambda h: semantic(h, 0.83 if dark else 0.42, 0.15)
+
+    # a five-step gradient accent -> secondary -> tertiary for the prompt and the terminal's blue/magenta/cyan
+    stops = [accent] + [c for c in (others or []) if c]
+    if len(stops) < 3:                      # no wallpaper palette: walk the hue around the accent
+        stops = [accent, oklch_to_hex(aL, aC, (aH + 40) % 360), oklch_to_hex(aL, aC, (aH + 80) % 360)]
+    lch = [rgb_to_oklch(hex_to_rgb(c)) for c in stops[:3]]
+    # tonal schemes keep all three close together: make sure the gradient spans at least ~60 degrees
+    span = abs(((lch[2][2] - lch[0][2] + 180) % 360) - 180)
+    if span < 60:
+        sign = 1 if ((lch[2][2] - lch[0][2] + 180) % 360) - 180 >= 0 else -1
+        lch[1] = (lch[1][0], lch[1][1], (lch[0][2] + sign * 30) % 360)
+        lch[2] = (lch[2][0], lch[2][1], (lch[0][2] + sign * 60) % 360)
+    def ramp(f):
+        i = min(1, int(f * 2)); u = f * 2 - i
+        (l1, c1, h1), (l2, c2, h2) = lch[i], lch[i + 1]
+        dh = ((h2 - h1 + 180) % 360) - 180
+        L = min(max(lo, hi), max(min(lo, hi), l1 + (l2 - l1) * u))
+        return oklch_to_hex(L, max(0.09, c1 + (c2 - c1) * u), (h1 + dh * u) % 360)
+    for i in range(5):
+        t[f"ramp{i + 1}"] = ramp(i / 4)
+        r = rgb_to_oklch(hex_to_rgb(t[f"ramp{i + 1}"]))
+        t[f"rampb{i + 1}"] = oklch_to_hex(min(0.95, r[0] + 0.07) if dark else max(0.3, r[0] - 0.08), r[1], r[2])
+    t.update({
+        "term0": t["surface"], "term1": t["red"], "term2": t["ramp5"], "term3": t["ramp3"],
+        "term4": t["ramp1"], "term5": t["ramp4"], "term6": t["ramp2"], "term7": t["fgDim"],
+        "term8": t["muted"], "term9": bright(25), "term10": t["rampb5"],
+        "term11": t["rampb3"], "term12": t["rampb1"], "term13": t["rampb4"], "term14": t["rampb2"],
+        "term15": t["fg"],
+        # seed for the browser theme: Chromium derives its whole frame from it, so keep it tone-correct
+        "browser": oklch_to_hex(0.16 if dark else 0.95, 0.008 + tint * 0.01, aH),
+        "mode": "dark" if dark else "light",
+        "gtkTheme": "adw-gtk3-dark" if dark else "adw-gtk3",
+        "iconTheme": icon_theme(dark),
+        "widgetStyle": widget_style(),
+        "catppuccin": "mocha" if dark else "latte",
+    })
+    return t
+
+
+def check_tokens(t):
+    """Raise AssertionError if the readable-contrast rules are broken."""
+    pairs = [("fg", "bg", 7.0), ("fgDim", "bg", 4.5), ("accent", "bg", 4.5),
+             ("accentFg", "accent", 4.5), ("accent", "surface", 3.0), ("fg", "surface2", 4.5)]
+    for a, b, need in pairs:
+        got = contrast(t[a], t[b])
+        assert got >= need, f"contrast {a} on {b} is {got:.2f}, need {need}"
+
+
+# --------------------------------------------------------- palette extraction
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def extract_palette(image, digest):
+    """matugen primary/secondary/tertiary (dark) for the image, cached by image hash."""
+    cache = CACHE / "palettes" / f"{digest}.json"
+    try:
+        d = json.loads(cache.read_text())
+        if d.get("secondary") and d.get("tertiary"):
+            return d
+    except (OSError, ValueError):
+        pass
+    out = subprocess.run(
+        ["matugen", "image", str(image), "-t", "scheme-tonal-spot", "-m", "dark",
+         "--source-color-index", "0", "--json", "hex", "--dry-run", "-q"],
+        capture_output=True, text=True, timeout=60)
+    if out.returncode != 0:
+        raise SystemExit(f"matugen failed: {out.stderr.strip() or out.stdout.strip()}")
+    cols = json.loads(out.stdout)["colors"]
+    d = {k: cols[k]["dark"]["color"][:7] for k in ("primary", "secondary", "tertiary")}
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(d))
+    return d
+
+
+def extract_accent(image, digest):
+    return extract_palette(image, digest)["primary"]
+
+
+def palette_args(image, digest):
+    p = extract_palette(image, digest)
+    return p["primary"], [p["secondary"], p["tertiary"]]
+
+
+def override_for(image):
+    try:
+        d = json.loads((CONF / "overrides" / f"{Path(image).name}.json").read_text())
+        acc = d.get("accent")
+        return acc if acc and re.fullmatch(r"#[0-9a-fA-F]{6}", acc) else None
+    except (OSError, ValueError):
+        return None
+
+
+def icon_theme(dark):
+    """Papirus (soft, rounded) when it is installed, else Breeze. "Papirus-Torii" is Papirus with folders in the accent colour
+    (made by folder_icons below)."""
+    if Path("/usr/share/icons/Papirus").is_dir():
+        return "Papirus-Torii"
+    return "breeze-dark" if dark else "breeze"
+
+
+def folder_colour(accent):
+    """The Papirus folder colour nearest to the accent."""
+    import colorsys
+    r, g, b = hex_to_rgb(accent)
+    h, l, sat = colorsys.rgb_to_hls(r, g, b)
+    h *= 360
+    if sat < 0.18 or l < 0.12:
+        return "grey"
+    for top, name in ((12, "red"), (25, "deeporange"), (45, "orange"), (70, "yellow"), (160, "green"), (185, "teal"),
+                      (205, "cyan"), (235, "blue"), (255, "indigo"), (285, "violet"), (345, "magenta")):
+        if h < top:
+            return name
+    return "red"
+
+
+def folder_icons(tokens):
+    """~/.local/share/icons/Papirus-Torii: inherits Papirus-Dark/Light and points every blue folder icon at the folder colour
+    that matches the accent (what papirus-folders does, but in your home, no root needed)."""
+    base = "Papirus-Dark" if tokens.get("mode") != "light" else "Papirus-Light"
+    src = Path("/usr/share/icons") / base
+    dst = HOME / ".local/share/icons/Papirus-Torii"
+    colour = folder_colour(tokens["accent"])
+    marker = dst / ".torii-folder"
+    want = f"{base} {colour}"
+    try:
+        if marker.read_text() == want:
+            return
+    except OSError:
+        pass
+    if not src.is_dir():
+        return
+    import shutil as _sh
+    _sh.rmtree(dst, ignore_errors=True)
+    try:
+        for places in sorted(src.glob("*/places")):
+            out = dst / places.parent.name / "places"
+            out.mkdir(parents=True, exist_ok=True)
+            for f in places.iterdir():
+                if not f.is_symlink():
+                    continue
+                final = Path(os.path.realpath(f)).name          # folder.svg -> folder-blue.svg: follow the whole chain
+                m = re.match(r"^(folder|user)-blue(.*)$", final)
+                new = places / (m.group(1) + "-" + colour + m.group(2)) if m else None
+                if new is not None and new.exists():
+                    (out / f.name).symlink_to(new)
+        index = (src / "index.theme").read_text()
+        index = re.sub(r"^Name=.*$", "Name=Papirus-Torii", index, count=1, flags=re.M)
+        index = re.sub(r"^Comment=.*$", "Comment=Papirus with folders in the torii accent colour", index, count=1, flags=re.M)
+        index = re.sub(r"^Inherits=.*$", "Inherits=" + base + ",breeze-dark,hicolor", index, count=1, flags=re.M)
+        (dst / "index.theme").write_text(index)
+        marker.write_text(want)
+        sh("gtk-update-icon-cache", "-f", "-t", str(dst), timeout=30)
+    except OSError as e:
+        log(f"folder icons: {e}")
+
+
+def widget_style():
+    """Darkly (rounded, soft Qt style that follows the KDE colour scheme) when it is installed, else Fusion."""
+    for d in ("/usr/lib/qt6/plugins/styles", "/usr/lib64/qt6/plugins/styles"):
+        if any(Path(d).glob("darkly*")):
+            return "Darkly"
+    return "Fusion"
+
+
+def get_mode():
+    try:
+        m = (STATE / "mode").read_text().strip()
+        return m if m in ("dark", "light") else "dark"
+    except OSError:
+        return "dark"
+
+
+def still(path):
+    """The picture for a wallpaper: the file itself, or for a video a frame from it (~/.cache/torii/stills/<name>.jpg, the shell
+    looks for the same name: thumbnails, the preview and the crossfade start from it)."""
+    path = Path(path)
+    if path.suffix.lower() not in VIDEO_EXT:
+        return path
+    out = STILLS / (path.name + ".jpg")
+    try:
+        if out.is_file() and out.stat().st_mtime >= path.stat().st_mtime:
+            return out
+    except OSError:
+        pass
+    STILLS.mkdir(parents=True, exist_ok=True)
+    try:
+        dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                                   capture_output=True, text=True, timeout=20).stdout.strip() or 0)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        dur = 0
+    for at in (min(1.0, dur / 3) if dur else 0, 0):          # a frame a little into the clip (not the first, often black)
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "%.2f" % at, "-i", str(path), "-frames:v", "1", "-q:v", "2", str(out)],
+                           capture_output=True, timeout=60)
+        if r.returncode == 0 and out.is_file() and out.stat().st_size > 0:
+            return out
+    raise SystemExit(f"cannot read a frame from {path}")
+
+
+def compute(image):
+    image = Path(os.path.abspath(os.path.expanduser(str(image))))  # keep symlinks: ~/Pictures may be stow-linked
+    if not image.is_file():
+        raise SystemExit(f"no such image: {image}")
+    picture = still(image)
+    digest = sha256_file(picture)
+    tint = float(read_config().get("theme", {}).get("tint", 0.15))
+    override = override_for(image)
+    mode = get_mode()
+    tpl = "shell-only"
+    key = hashlib.sha256(f"v4|{digest}|{tint}|{override}|{mode}|{tpl}".encode()).hexdigest()[:16]
+    prim, others = palette_args(picture, digest)
+    tokens = build_tokens(prim, tint, override, mode, others)
+    tokens.update({"wallpaper": str(image), "still": str(picture), "hash": key})
+    return tokens
+
+
+# ----------------------------------------------------------------- rendering
+PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z0-9_]+)\s*(?:\|\s*(\w+)\s*)?\}\}")
+
+
+def fmt(value, how):
+    if how is None:
+        return value
+    if how == "strip":
+        return value.lstrip("#")
+    rgb = [round(c * 255) for c in hex_to_rgb(value)]
+    if how == "rgb":
+        return ", ".join(map(str, rgb))
+    if how == "kde":                      # KDE colour settings: r,g,b
+        return ",".join(map(str, rgb))
+    if how == "semi":
+        return ";".join(map(str, rgb))
+    if how == "qt":
+        return "#ff" + value.lstrip("#")
+    raise SystemExit(f"unknown filter {how}")
+
+
+def render(text, tokens):
+    return PLACEHOLDER.sub(lambda m: fmt(tokens[m.group(1)], m.group(2)), text)
+
+
+def write_if_changed(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if path.read_text() == data:
+            return False
+    except OSError:
+        pass
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(data)
+    os.replace(tmp, path)
+    return True
+
+
+def render_all(tokens):
+    # Only update Quickshell; leave Hyprland and other applications alone.
+    return ["tokens.json"] if write_if_changed(THEME_DIR / "tokens.json", json.dumps(tokens, indent=2) + "\n") else []
+
+
+def limine_settings():
+    """The boot menu look (config.json "limine"): image ("" = the desktop wallpaper, or a file), brightness -100..100 (%),
+    blur (pixels), panel (0..1: how solid the dark panel behind the menu text is)."""
+    c = read_config().get("limine", {})
+    def num(k, d, lo, hi):
+        try:
+            return max(lo, min(hi, float(c.get(k, d))))
+        except (TypeError, ValueError):
+            return d
+    return {"image": str(c.get("image") or ""), "brightness": num("brightness", 0, -100, 100),
+            "blur": num("blur", 1.5, 0, 20), "panel": num("panel", 0.3, 0, 1)}
+
+
+def limine_wallpaper(tokens):
+    """The boot menu background: the chosen image (or the wallpaper), 1920x1080, blurred and dimmed to taste
+    (packages/limine-theme.sh copies it to /boot)."""
+    st = limine_settings()
+    src = os.path.expanduser(st["image"]) if st["image"] else (tokens.get("still") or tokens.get("wallpaper") or "")
+    dst = THEME_DIR / "limine-wallpaper.jpg"
+    marker = THEME_DIR / "limine-wallpaper.src"
+    try:
+        want = "%s %s %s %s" % (src, os.path.getmtime(src), st["brightness"], st["blur"])
+    except OSError:
+        return
+    try:
+        if dst.exists() and marker.read_text() == want:
+            return
+    except OSError:
+        pass
+    tool = shutil.which("magick") or shutil.which("convert")
+    if tool and sh(tool, src + "[0]", "-resize", "1920x1080^", "-gravity", "center", "-extent", "1920x1080",
+                   "-blur", "0x%s" % st["blur"], "-brightness-contrast", "%dx0" % st["brightness"], "-quality", "88", str(dst), timeout=60):
+        marker.write_text(want)
+
+
+# --------------------------------------------------------------- reload hooks
+def sh(*cmd, timeout=8):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        log(f"$ {' '.join(cmd)} -> {r.returncode} {r.stderr.strip()[:200]}")
+        return r.returncode == 0
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log(f"$ {' '.join(cmd)} failed: {e}")
+        return False
+
+
+def running(name):
+    return subprocess.run(["pgrep", "-x", name], capture_output=True).returncode == 0
+
+
+def ensure_gtk_links():
+    css = THEME_DIR / "gtk.css"
+    for ver in ("gtk-3.0", "gtk-4.0"):
+        d = HOME / ".config" / ver
+        f = d / "gtk.css"
+        line = f'@import url("file://{css}");\n'
+        try:
+            if f.is_symlink():
+                continue
+            if f.exists():
+                if str(css) in f.read_text():
+                    continue
+                f.write_text(f.read_text() + "\n" + line)
+            else:
+                d.mkdir(parents=True, exist_ok=True)
+                f.write_text(line)
+        except OSError as e:
+            log(f"gtk.css: {e}")
+
+
+def ensure_kde_link():
+    """KDE apps (Dolphin) take their colours from ~/.config/kdeglobals and the scheme file it names, not from qt6ct:
+    link both to the generated ones (a file of your own is never replaced)."""
+    for link, target in ((HOME / ".config/kdeglobals", THEME_DIR / "kdeglobals"),
+                         (HOME / ".local/share/color-schemes/torii.colors", THEME_DIR / "torii.colors")):
+        try:
+            if not link.exists() and not link.is_symlink():
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to(target)
+        except OSError as e:
+            log(f"{link.name}: {e}")
+
+
+def ensure_qt_conf():
+    """qt6ct needs to know where the generated colour scheme lives and which icons to use (breeze or breeze-dark by
+    mode). Created once; afterwards only the icon_theme line follows the mode."""
+    f = HOME / ".config/qt6ct/qt6ct.conf"
+    icons = icon_theme(get_mode() != "light")
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        if not f.exists():
+            f.write_text("[Appearance]\ncolor_scheme_path=%s\ncustom_palette=true\nstyle=%s\nicon_theme=%s\n"
+                         % (THEME_DIR / "qt6ct-colors.conf", widget_style(), icons))
+            return
+        text = f.read_text()
+        if re.search(r"^icon_theme=", text, re.M):
+            new = re.sub(r"^icon_theme=.*$", "icon_theme=" + icons, text, flags=re.M)
+        else:
+            new = re.sub(r"^\[Appearance\]\n", "[Appearance]\nicon_theme=" + icons + "\n", text, count=1, flags=re.M) if "[Appearance]" in text else text + "\n[Appearance]\nicon_theme=" + icons + "\n"
+        new = re.sub(r"^style=.*$", "style=" + widget_style(), new, flags=re.M)
+        if new != text:
+            f.write_text(new)
+    except OSError as e:
+        log(f"qt6ct.conf: {e}")
+
+
+def run_hooks():
+    pass  # Quickshell watches tokens.json directly.
+
+
+# ------------------------------------------------------------------ commands
+def wallpaper_dir():
+    d = read_config().get("wallpaper", {}).get("dir", "~/Pictures/wallpapers")
+    return Path(os.path.expanduser(d))
+
+
+def wallpapers():
+    d = wallpaper_dir()
+    return sorted(p for p in d.iterdir() if p.suffix.lower() in IMAGE_EXT | VIDEO_EXT) if d.is_dir() else []
+
+
+def shuffle_pool():
+    """What `random` picks from: everything but the files switched off for shuffling (config.json wallpaper.noShuffle, file names)."""
+    off = set(read_config().get("wallpaper", {}).get("noShuffle") or [])
+    return [p for p in wallpapers() if p.name not in off]
+
+
+def current():
+    try:
+        return json.loads((STATE / "current.json").read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def apply(image, force=False):
+    force = force or FORCE
+    tokens = compute(image)
+    check_tokens(tokens)
+    cur = current()
+    if not force and cur and cur.get("hash") == tokens["hash"] and (THEME_DIR / "tokens.json").exists():
+        log("unchanged")
+        return tokens, False
+    changed = render_all(tokens)
+    write_if_changed(STATE / "current.json",
+                     json.dumps({"wallpaper": tokens["wallpaper"], "hash": tokens["hash"],
+                                 "accent": tokens["accent"]}, indent=2) + "\n")
+    run_hooks()
+    log("changed: " + ", ".join(changed))
+    return tokens, True
+
+
+def step(delta):
+    imgs = wallpapers()
+    if not imgs:
+        raise SystemExit(f"no wallpapers in {wallpaper_dir()}")
+    cur = current()
+    idx = next((i for i, p in enumerate(imgs) if cur and str(p) == cur["wallpaper"]), -1)
+    return imgs[(idx + delta) % len(imgs)]
+
+
+def main(argv):
+    global VERBOSE, FORCE
+    args = [a for a in argv if a not in ("-v", "--verbose", "-f", "--force")]
+    VERBOSE = any(a in ("-v", "--verbose") for a in argv)
+    FORCE = any(a in ("-f", "--force") for a in argv)
+    if not args:
+        print(__doc__)
+        return 2
+    cmd, rest = args[0], args[1:]
+    if cmd == "set" and rest:
+        apply(rest[0])
+    elif cmd == "next":
+        apply(step(+1))
+    elif cmd == "prev":
+        apply(step(-1))
+    elif cmd == "random":
+        imgs = shuffle_pool()
+        cur = current()
+        pool = [p for p in imgs if not cur or str(p) != cur["wallpaper"]] or imgs
+        if not pool:
+            raise SystemExit(f"no wallpapers to shuffle in {wallpaper_dir()} (all are switched off for shuffling?)")
+        apply(random.choice(pool))
+    elif cmd == "restore":
+        cur = current()
+        img = cur["wallpaper"] if cur and Path(cur["wallpaper"]).is_file() else None
+        if img is None:
+            imgs = wallpapers()
+            if not imgs:
+                raise SystemExit(f"no wallpapers in {wallpaper_dir()}")
+            img = imgs[0]
+        try:
+            tk = json.loads((THEME_DIR / "tokens.json").read_text())
+            stale = tk.get("widgetStyle") != widget_style() or tk.get("iconTheme") != icon_theme(tk.get("mode") != "light")
+        except (OSError, ValueError):
+            stale = True                     # e.g. Darkly or Papirus was installed after the last run
+        apply(img, force=stale)
+    elif cmd == "limine":                 # redo the boot menu files (after changing the "limine" settings)
+        try:
+            render_all(json.loads((THEME_DIR / "tokens.json").read_text()))
+        except (OSError, ValueError):
+            raise SystemExit("no theme yet: run torii-theme restore first")
+    elif cmd == "mode":
+        want = rest[0] if rest else None
+        if want is None:
+            print(get_mode())
+            return 0
+        if want == "toggle":
+            want = "light" if get_mode() == "dark" else "dark"
+        if want not in ("dark", "light"):
+            raise SystemExit("usage: torii-theme mode [dark|light|toggle]")
+        STATE.mkdir(parents=True, exist_ok=True)
+        write_if_changed(STATE / "mode", want + "\n")
+        cur = current()
+        apply(cur["wallpaper"] if cur and Path(cur["wallpaper"]).is_file() else step(0))
+    elif cmd == "stills":                 # make the pictures for the video wallpapers (the panel asks for them)
+        for p in wallpapers():
+            if p.suffix.lower() in VIDEO_EXT:
+                still(p)
+    elif cmd == "palette" and rest:
+        print(json.dumps(compute(rest[0]), indent=2))
+    elif cmd == "current":
+        print(json.dumps(current() or {}, indent=2))
+    elif cmd == "check":
+        imgs = [Path(a) for a in rest] or wallpapers()
+        bad = 0
+        for img in imgs:
+            for mode in ("dark", "light"):
+                for tint in (0.0, 0.15, 1.0):
+                    try:
+                        prim, others = palette_args(img, sha256_file(img))
+                        check_tokens(build_tokens(prim, tint, override_for(img), mode, others))
+                        status = "ok"
+                    except AssertionError as e:
+                        status, bad = f"FAIL {e}", bad + 1
+                    print(f"{img.name:24} {mode:5} tint={tint:<4} {status}")
+        return 1 if bad else 0
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

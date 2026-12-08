@@ -6,6 +6,8 @@
     ./modules/audio.nix
     ./modules/desktop.nix
     ./modules/packages.nix
+    ./modules/proxy.nix
+    ./modules/shell.nix
   ];
 
   networking.hostName = "nixos";

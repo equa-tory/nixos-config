@@ -11,7 +11,7 @@ in
     exec = "${config.home.homeDirectory}/.config/torii/bin/torii-open %F";
     icon = "document-open";
     terminal = false;
-    noDisplay = true;
+    noDisplay = false;
     mimeType = mimeTypes;
   };
 

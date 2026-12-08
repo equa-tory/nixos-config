@@ -14,6 +14,7 @@
     qt6ct
     plasma-integration
     pkgs.darkly
+    kservice
   ];
 
   xdg.configFile."dolphinrc".source =

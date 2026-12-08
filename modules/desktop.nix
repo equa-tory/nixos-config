@@ -12,12 +12,12 @@
     enable = true;
     settings = {
       initial_session = {
-        command = "${config.programs.hyprland.package}/bin/Hyprland";
+        command = "${config.programs.hyprland.package}/bin/start-hyprland";
         user = "equa";
       };
 
       default_session = {
-        command = "${pkgs.tuigreet}/bin/tuigreet --cmd ${config.programs.hyprland.package}/bin/Hyprland";
+        command = "${pkgs.tuigreet}/bin/tuigreet --cmd ${config.programs.hyprland.package}/bin/start-hyprland";
         user = "greeter";
       };
     };
@@ -26,6 +26,9 @@
   environment.systemPackages = [
     inputs.hyprland-plugins.packages.x86_64-linux.hyprbars
   ];
+
+  environment.etc."xdg/menus/applications.menu".source =
+    "${pkgs.kdePackages.plasma-workspace}/etc/xdg/menus/plasma-applications.menu";
 
   programs.dconf.enable = true;
 

@@ -13,6 +13,7 @@
     ./torii.nix
     ./apps.nix
     ./proxy.nix
+    ./steam-tools.nix
   ];
 
   services.udiskie = {

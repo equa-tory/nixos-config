@@ -29,7 +29,7 @@
       rebuild() {
         (
           cd ~/nixos-config &&
-          git add flake.nix modules configuration.nix home &&
+          git add -A &&
           sudo nixos-rebuild switch --flake .#nixos
         )
       }

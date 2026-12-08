@@ -1,0 +1,1 @@
+{"name": "Disk usage", "exec": "kitty --title 'Disk usage' torii-gdu --pick", "icon": "drive-harddisk", "keywords": ["disk", "space", "storage", "gdu", "ncdu", "analyzer", "usage", "df"], "description": "Pick a disk: the system, or a drive (NTFS drives are read from their file table in seconds)"}

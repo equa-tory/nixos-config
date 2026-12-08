@@ -157,7 +157,7 @@ end)
 on("window.active", function()
     local w = hl.get_active_window()
     if w and w.floating and w.mapped and w.fullscreen == 0 then
-        hl.dispatch(hl.dsp.window.bring_to_top({ window = w }))
+        hl.dispatch(hl.dsp.window.alter_zorder({ window = w, mode = "top" }))
     end
 end)
 
@@ -253,7 +253,7 @@ local function adopt(w, mon)
     if not ws or (w.workspace and w.workspace.id == ws.id) then return end
     hl.dispatch(hl.dsp.window.move({ workspace = ws.id, follow = false, window = w }))
     hl.dispatch(hl.dsp.focus({ window = w }))      -- the focus stays with the window being carried, not the one left behind
-    hl.dispatch(hl.dsp.window.bring_to_top({ window = w }))
+    hl.dispatch(hl.dsp.window.alter_zorder({ window = w, mode = "top" }))
 end
 
 local function bar_h()

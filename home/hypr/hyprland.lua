@@ -1,5 +1,5 @@
 require("modules.monitors")
---require("modules.autostart")
+require("modules.autostart")
 require("modules.env")
 require("modules.permissions")
 require("modules.decorations")
@@ -9,8 +9,8 @@ require("modules.misc")
 require("modules.input")
 require("modules.binds")
 require("modules.floatmode")
---require("modules.windowbars")
---require("modules.edgeresize")
+require("modules.windowbars")
+require("modules.edgeresize")
 require("modules.rules")
 
 -- layout / gaps chosen in the launcher (Trigger menu), written by torii-hypr

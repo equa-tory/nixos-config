@@ -28,6 +28,11 @@
     '';
   };
 
+  programs.fzf = {
+    enable = true;
+    enableZshIntegration = true;
+  };
+
   home.file.".p10k.zsh".source = ./zsh/.p10k.zsh;
 
   xdg.configFile."dotfiles/shellrc".source = ./zsh/shellrc;

@@ -36,7 +36,7 @@ printf '%s ALL=(ALL:ALL) NOPASSWD: ALL\n' "$(id -un)" > "$tmp"
 S visudo -cq -f "$tmp" || { echo "sudoers check failed" >&2; exit 1; }
 S install -m 440 -o root -g root "$tmp" "$F" || exit 1
 if [ "$arg" = 5m ]; then
-  S systemd-run --collect --unit=torii-sudo-expire --on-active=5m /usr/bin/rm -f "$F" >/dev/null 2>&1
+  S systemd-run --collect --unit=torii-sudo-expire --on-active=5m /run/current-system/sw/bin/rm -f "$F" >/dev/null 2>&1
   printf '{"on": true, "until": %s, "start": %s}\n' "$(( $(date +%s) + 300 ))" "$(date +%s)" > "$STATE"
 else
   printf '{"on": true, "until": 0, "start": %s}\n' "$(date +%s)" > "$STATE"

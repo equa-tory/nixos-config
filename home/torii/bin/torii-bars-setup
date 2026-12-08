@@ -3,7 +3,7 @@
 # Loading or unloading a plugin makes Hyprland reload its config, which runs this again, so the newest run wins
 # (older ones see a newer token and stop) and nothing is ever unloaded here. A reload clears the buttons, so one
 # apply per reload never piles them up.
-PLUGIN=/usr/lib/libhyprbars.so
+PLUGIN=/run/current-system/sw/lib/libhyprbars.so
 APPLY="$HOME/.config/hypr/modules/windowbars_apply.lua"
 TOKEN="${XDG_RUNTIME_DIR:-/tmp}/torii-bars-token"
 [ -r "$PLUGIN" ] || exit 0

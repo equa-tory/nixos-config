@@ -22,4 +22,14 @@
       };
     };
   };
+
+  environment.systemPackages = [
+    inputs.hyprland-plugins.packages.x86_64-linux.hyprbars
+  ];
+
+  programs.dconf.enable = true;
+
+  xdg.portal.extraPortals = [
+    pkgs.xdg-desktop-portal-gtk
+  ];
 }

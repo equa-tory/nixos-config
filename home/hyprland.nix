@@ -1,6 +1,10 @@
 { config, pkgs, ... }:
 
 {
+  home.file."apps".source =
+    config.lib.file.mkOutOfStoreSymlink
+      "${config.home.homeDirectory}/nixos-config/home/apps";
+
   home.packages = with pkgs; [
     (quickshell.overrideAttrs (old: {
       buildInputs = (old.buildInputs or []) ++ [
@@ -28,6 +32,20 @@
     ydotool
     wtype
     gnome-keyring
+    gtk3
+    tesseract
+    zbar
+    libqalculate
+    gdu
+    eza
+    zoxide
+    htop
+    yt-dlp
+    mpv
+    yazi
+    tmux
+    papirus-icon-theme
+    sound-theme-freedesktop
   ];
 
   xdg.configFile."hypr".source =

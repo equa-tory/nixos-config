@@ -8,6 +8,8 @@
     ./modules/packages.nix
     ./modules/proxy.nix
     ./modules/shell.nix
+    ./modules/bluetooth.nix
+    ./modules/input.nix
   ];
 
   networking.hostName = "nixos";

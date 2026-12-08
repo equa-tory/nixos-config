@@ -1,0 +1,1 @@
+# Session startup is handled by NixOS; do not start a compositor over SSH or on login.

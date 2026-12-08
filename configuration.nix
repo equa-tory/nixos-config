@@ -1,3 +1,5 @@
+{ pkgs, ... }:
+
 {
   imports = [
     ./hardware-configuration.nix
@@ -6,6 +8,7 @@
     ./modules/audio.nix
     ./modules/desktop.nix
     ./modules/packages.nix
+    ./modules/proxy.nix
   ];
 
   networking.hostName = "nixos";
@@ -13,7 +16,10 @@
 
   time.timeZone = "Europe/Moscow";
 
+  programs.zsh.enable = true;
+
   users.users.equa = {
+    shell = pkgs.zsh;
     isNormalUser = true;
     extraGroups = [ "wheel" "networkmanager" "input" ];
   };

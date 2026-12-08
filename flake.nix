@@ -30,6 +30,7 @@
             inputs.codex-cli.packages.x86_64-linux.default
           ];
 
+          home-manager.backupFileExtension = "pre-torii";
           home-manager.useGlobalPkgs = true;
           home-manager.useUserPackages = true;
           home-manager.users.equa = import ./home/home.nix;

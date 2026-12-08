@@ -21,7 +21,7 @@ HOME = Path.home()
 STATE = Path(os.environ.get("TORII_STATE", HOME / ".local/state/torii"))
 CACHE = Path(os.environ.get("TORII_CACHE", HOME / ".cache/torii"))
 CONF = Path(os.environ.get("TORII_CONFIG", HOME / ".config/torii"))
-TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
+TEMPLATES = CONF / "templates"
 THEME_DIR = STATE / "theme"
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 VIDEO_EXT = {".mp4", ".webm", ".mkv", ".mov", ".gif"}       # animated wallpapers: the shell plays them, the colours come from one frame
@@ -419,8 +419,15 @@ def write_if_changed(path, data):
 
 
 def render_all(tokens):
-    # Only update Quickshell; leave Hyprland and other applications alone.
-    return ["tokens.json"] if write_if_changed(THEME_DIR / "tokens.json", json.dumps(tokens, indent=2) + "\n") else []
+    # Generate only the shell, Hyprland and prompt colors; leave other applications alone.
+    changed = []
+    for name in ("hypr.lua", "p10k-colors.zsh", "kitty.conf", "nvim.lua"):
+        template = TEMPLATES / name
+        if template.is_file() and write_if_changed(THEME_DIR / name, render(template.read_text(), tokens)):
+            changed.append(name)
+    if write_if_changed(THEME_DIR / "tokens.json", json.dumps(tokens, indent=2) + "\n"):
+        changed.append("tokens.json")
+    return changed
 
 
 def limine_settings():
@@ -530,7 +537,15 @@ def ensure_qt_conf():
 
 
 def run_hooks():
-    pass  # Quickshell watches tokens.json directly.
+    # The generated config is also loaded on the next Hyprland startup.
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        hypr = THEME_DIR / "hypr.lua"
+        if hypr.is_file():
+            sh("hyprctl", "eval", "\n".join(line for line in hypr.read_text().splitlines() if not line.lstrip().startswith("--")))
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        sh("pkill", "-USR1", "-x", "kitty")
+        for sock in glob.glob(os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "nvim.*.0")):
+            sh("nvim", "--server", sock, "--remote-expr", 'luaeval("require(\'torii_theme\').reload()")')
 
 
 # ------------------------------------------------------------------ commands
@@ -562,7 +577,7 @@ def apply(image, force=False):
     tokens = compute(image)
     check_tokens(tokens)
     cur = current()
-    if not force and cur and cur.get("hash") == tokens["hash"] and (THEME_DIR / "tokens.json").exists():
+    if not force and cur and cur.get("hash") == tokens["hash"] and all((THEME_DIR / name).exists() for name in ("tokens.json", "hypr.lua", "p10k-colors.zsh", "kitty.conf", "nvim.lua")):
         log("unchanged")
         return tokens, False
     changed = render_all(tokens)

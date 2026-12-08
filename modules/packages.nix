@@ -22,7 +22,5 @@
     gh
     openssh
     rsync
-    v2rayn
-    xray
   ];
 }

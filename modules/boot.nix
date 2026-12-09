@@ -2,7 +2,7 @@
   boot.loader = {
     systemd-boot.enable = false;
     efi.canTouchEfiVariables = true;
-    timeout = 5;
+    timeout = 3;
 
     grub = {
       enable = true;

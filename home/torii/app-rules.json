@@ -107,7 +107,7 @@
     "silent": true,
     "remember": true,
     "autostart": true,
-    "exec": "desktop:Happ.desktop"
+    "exec": "sh -c 'sleep 5; exec happ'"
   },
   {
     "class": "Tk",

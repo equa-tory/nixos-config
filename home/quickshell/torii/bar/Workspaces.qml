@@ -124,27 +124,15 @@ Row {
                 Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
                 Behavior on color { ColorAnimation { duration: 180 } }
 
-                // marker: a window on this workspace is fullscreen (it hides the others, so it is easy to lose): a dot on top,
-                // like the one at the bottom for "a window lives here"
+                // Fullscreen workspaces get a vertical pill. Other occupied workspaces get a dot.
                 Rectangle {
-                    visible: cell.fullscreen
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.top: parent.top
-                    anchors.topMargin: 3
-                    width: 3
-                    height: 3
-                    radius: 1.5
-                    color: cell.active ? Theme.accentFg : Theme.bg
-                }
-                // marker: a window lives here
-                Rectangle {
-                    visible: cell.occupied
+                    visible: cell.fullscreen || cell.occupied
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 3
                     width: 3
-                    height: 3
-                    radius: 1.5
+                    height: cell.fullscreen ? parent.height - 6 : width
+                    radius: width / 2
                     color: cell.active ? Theme.accentFg : Theme.bg
                 }
             }

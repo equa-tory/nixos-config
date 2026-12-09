@@ -107,7 +107,7 @@
     "silent": true,
     "remember": true,
     "autostart": true,
-    "exec": "sh -c 'sleep 5; exec happ'"
+    "exec": "cmd:happ"
   },
   {
     "class": "Tk",
@@ -151,7 +151,7 @@
     "silent": true,
     "float": false,
     "autostart": true,
-    "exec": "discord-drover"
+    "exec": "cmd:discord-drover"
   },
   {
     "class": "chrome-web.telegram.org__-Default",

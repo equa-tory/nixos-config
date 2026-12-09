@@ -276,6 +276,19 @@ def autostart(only_missing=False, ws=None):
     if os.fork() != 0:                      # the waiting happens in the background, the caller returns at once
         return
     os.setsid()
+    if not only_missing:
+        for _ in range(40):
+            result = subprocess.run(
+                ["busctl", "--user", "get-property",
+                 "org.kde.StatusNotifierWatcher",
+                 "/StatusNotifierWatcher",
+                 "org.kde.StatusNotifierWatcher",
+                 "IsStatusNotifierHostRegistered"],
+                capture_output=True, text=True
+            )
+            if result.stdout.strip() == "b true":
+                break
+            time.sleep(0.25)
     lock = HOME / ".config/net.imput.helium/SingletonLock"
     helium_seen = False
     for argv, helium in todo:

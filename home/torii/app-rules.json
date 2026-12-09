@@ -160,5 +160,14 @@
     "name": "Voices of the Void  ",
     "workspace": 2,
     "silent": true
+  },
+  {
+    "class": "discord",
+    "name": "#ⓘсервер | SideHub - Discord",
+    "workspace": "special:magic",
+    "silent": true,
+    "float": false,
+    "autostart": true,
+    "exec": "desktop:discord.desktop"
   }
 ]

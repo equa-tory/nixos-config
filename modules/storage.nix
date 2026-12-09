@@ -7,8 +7,8 @@
       fsType = "ntfs3";
       options = [
         "uid=1000" "gid=1000" "umask=022"
-        "nofail" "x-systemd.automount"
-        "x-systemd.device-timeout=2s"
+        "nofail"
+        "x-systemd.device-timeout=10s"
       ];
     };
 
@@ -17,8 +17,8 @@
       fsType = "ntfs3";
       options = [
         "uid=1000" "gid=1000" "umask=022"
-        "nofail" "x-systemd.automount"
-        "x-systemd.device-timeout=2s"
+        "nofail"
+        "x-systemd.device-timeout=10s"
       ];
     };
 
@@ -27,8 +27,8 @@
       fsType = "ntfs3";
       options = [
         "uid=1000" "gid=1000" "umask=022"
-        "nofail" "x-systemd.automount"
-        "x-systemd.device-timeout=2s"
+        "nofail"
+        "x-systemd.device-timeout=10s"
       ];
     };
   };

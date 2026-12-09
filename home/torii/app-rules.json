@@ -1,15 +1,5 @@
 [
   {
-    "class": "chrome-web.telegram.org__-Default",
-    "name": "chrome-web.telegram.org__-Default",
-    "workspace": "special:magic",
-    "float": false,
-    "remember": false,
-    "silent": true,
-    "autostart": true,
-    "exec": "desktop:torii-web-telegram.desktop"
-  },
-  {
     "class": "steam",
     "name": "Deadlock  ·  popup of steam",
     "title": "Deadlock",
@@ -99,15 +89,6 @@
     "silent": false
   },
   {
-    "class": "v2rayN",
-    "name": "v2rayN - V7.19.4 - X64",
-    "float": false,
-    "silent": true,
-    "remember": false,
-    "autostart": true,
-    "exec": "desktop:v2rayn.desktop"
-  },
-  {
     "class": "steam_app_1262350",
     "name": "SIGNALIS",
     "workspace": 2,
@@ -121,10 +102,12 @@
   },
   {
     "class": "Happ",
-    "name": "Happ 4.5.4 (333)",
+    "name": "Happ 4.8.16 (359)",
     "float": true,
     "silent": true,
-    "remember": true
+    "remember": true,
+    "autostart": true,
+    "exec": "desktop:Happ.desktop"
   },
   {
     "class": "Tk",
@@ -168,6 +151,14 @@
     "silent": true,
     "float": false,
     "autostart": true,
-    "exec": "desktop:discord.desktop"
+    "exec": "discord-drover"
+  },
+  {
+    "class": "chrome-web.telegram.org__-Default",
+    "name": "Telegram",
+    "autostart": true,
+    "exec": "desktop:torii-web-telegram.desktop",
+    "silent": true,
+    "workspace": "special:magic"
   }
 ]

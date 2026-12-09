@@ -15,6 +15,8 @@
     ./modules/storage.nix
     ./modules/samba.nix
     ./modules/maintenance.nix
+    ./modules/swap.nix
+    ./modules/steam-prefixes.nix
   ];
 
   networking.hostName = "nixos";

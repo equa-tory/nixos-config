@@ -1,17 +1,12 @@
-{ pkgs, inputs, ... }:
+{ inputs, ... }:
 
-let
-  unstable = inputs.nixpkgs-unstable.legacyPackages.${pkgs.system};
-in
 {
-  environment.systemPackages = [
-    unstable.v2rayn
-    unstable.bashInteractive
-    unstable.xray
-    unstable.sing-box
+  imports = [
+    inputs.happ-nix.nixosModules.default
   ];
 
-  environment.sessionVariables = {
-    XDG_DATA_HOME = "$HOME/.local/share";
+  programs.happ = {
+    enable = true;
+    tunMode.enable = true;
   };
 }

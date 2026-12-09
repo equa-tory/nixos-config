@@ -21,18 +21,17 @@
   "wallpaper": {
     "dir": "~/Pictures/wallpapers",
     "transitionMs": 600,
-    "shuffle": "off",
+    "shuffle": "5",
     "noShuffle": [
       "05.jpg",
-      "06.jpg",
       "15.jpg",
+      "4c626467-2642-4e39-85e2-d3142f73fa33.png",
       "5739270.png",
       "9770644-2067660354.png",
       "HVx6uWNbUAArVBd.jpeg",
       "mahiru-shiina-christmas-eve.960x540.mp4",
       "mahiru-shiina-sakura-whisper.960x540.mp4",
       "plaid2.png",
-      "sig_wallpaper.jpg",
       "thumb-1920-1325101-1312023514.png",
       "wp12027008-3506138153.png"
     ]
@@ -76,19 +75,9 @@
         "name": "Telegram",
         "where": ""
       },
-      "apps/app:torii-web-discord": {
-        "name": "Discord",
-        "pin": 1792422759392,
-        "where": ""
-      },
       "apps/app:torii-web-homeflix": {
         "alias": "video",
         "name": "Homeflix",
-        "where": ""
-      },
-      "apps/app:torii-web-telegram": {
-        "name": "Telegram",
-        "pin": 1792436632860,
         "where": ""
       },
       "apps/app:torii-web-watchcat": {
@@ -108,17 +97,17 @@
       },
       "homeassistant/light.0xa4c1387ab89700bc": {
         "name": "RGB2",
-        "pin": 1794093120817,
+        "pin": 1796766588758,
         "where": "Home Assistant"
       },
       "homeassistant/switch.0xa4c138b93aaf6287_left": {
         "name": "\u0421\u043f\u043e\u0442\u044b",
-        "pin": 1794093110549,
-        "where": ""
+        "pin": 1796766613567,
+        "where": "Home Assistant"
       },
       "homeassistant/switch.0xa4c138b93aaf6287_right": {
         "name": "\u041b\u044e\u0441\u0442\u0440\u0430",
-        "pin": 1794093146256,
+        "pin": 1796766627589,
         "where": "Home Assistant"
       },
       "install/appopts/tui:Codex CLI": {

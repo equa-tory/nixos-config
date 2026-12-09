@@ -23,7 +23,24 @@ let
       python3 ${../packages/steam-add.py} "$1"
     '';
   };
+
+  steamDefaults = pkgs.writeShellApplication {
+    name = "torii-steam-defaults";
+
+    runtimeInputs = with pkgs; [
+      bash
+      python3
+      procps
+    ];
+
+    text = ''
+      exec bash ${../packages/steam-defaults.sh} "$@"
+    '';
+  };
 in
 {
-  home.packages = [ steamAdd ];
+  home.packages = [
+    steamAdd
+    steamDefaults
+  ];
 }

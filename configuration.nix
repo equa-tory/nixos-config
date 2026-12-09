@@ -24,7 +24,12 @@
 
   users.users.equa = {
     isNormalUser = true;
-    extraGroups = [ "wheel" "networkmanager" "input" ];
+    extraGroups = [
+      "wheel"
+      "networkmanager"
+      "input"
+      "gamemode"
+    ];
   };
 
   nix.settings.experimental-features = [

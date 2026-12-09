@@ -8,6 +8,8 @@
     helium.url = "github:oxcl/nix-flake-helium-browser";
     helium.inputs.nixpkgs.follows = "nixpkgs";
 
+    happ-nix.url = "github:d4hl/happ-nix";
+
     codex-cli.url = "github:sadjow/codex-cli-nix";
 
     hyprland.url = "github:hyprwm/Hyprland/v0.57.2";
@@ -21,6 +23,11 @@
       url = "github:hyprwm/hyprland-plugins/2e03a09a92ba8b0adcd2840a69d84ffc2174b886";
       inputs.hyprland.follows = "hyprland";
     };
+
+    discord-drover = {
+      url = "github:tarantsevm/discord-drover-linux/af9b4d91ec52a793166a6515670c9be4e26ae37c";
+      flake = false;
+    };
   };
 
   outputs = { self, nixpkgs, helium, ... }@inputs: {
@@ -32,7 +39,6 @@
         ./configuration.nix
 
         inputs.home-manager.nixosModules.home-manager
-
         {
           environment.systemPackages = [
             (helium.packages.x86_64-linux.default.override {

@@ -12,8 +12,8 @@
     ./quickshell.nix
     ./torii.nix
     ./apps.nix
-    ./proxy.nix
     ./steam-tools.nix
+    ./discord.nix
   ];
 
   services.udiskie = {

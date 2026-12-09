@@ -19,6 +19,7 @@
     libarchive
     vdirsyncer
     khal
+    discord
 
     (zathura.override {
       plugins = [ zathuraPkgs.zathura_pdf_mupdf ];

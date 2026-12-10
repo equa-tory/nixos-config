@@ -246,9 +246,19 @@ local function letter_submap(name, label, action)
             end)
         end
         for d = 0, 9 do
-            hl.bind(tostring(d), function()
+            local function select_number()
                 action(d == 0 and 10 or d)
                 hl.dispatch(hl.dsp.submap("reset"))
+            end
+            hl.bind(tostring(d), select_number)
+            hl.bind(mainMod .. " + " .. d, select_number)
+            if name == "wsmove" then hl.bind(mainMod .. " + SHIFT + " .. d, select_number) end
+        end
+        if name == "wsgo" then
+            -- Alt+Q remains available after opening the selector, including in games.
+            hl.bind(mainMod .. " + Q", function()
+                hl.dispatch(hl.dsp.submap("reset"))
+                torii_binds[norm(mainMod .. " + Q")].dispatcher()
             end)
         end
         hl.bind("Escape", hl.dsp.submap("reset"))
@@ -351,15 +361,32 @@ bind(mainMod .. " + slash",  hl.dsp.exec_cmd("playerctl next"),       { locked =
 -- Switch between dark and light mode (torii-theme restyles everything)
 bind(mainMod .. " + SHIFT + D",hl.dsp.exec_cmd("$HOME/.config/torii/bin/torii-theme mode toggle"))
 
--- Keyboard layout: mainMod+SHIFT pressed and released on their own.
--- Release binds don't fire if another key was pressed in between, so
--- mainMod+SHIFT+<key> binds (e.g. RETURN) are not affected.
--- The released key has to be listed in the modifiers too, once per release order.
-local switchLayout = hl.dsp.exec_cmd("hyprctl switchxkblayout all next")
--- Switch the keyboard layout: press and release Alt + Shift on their own
-bind(mainMod .. " + SHIFT + Shift_L", switchLayout, { release = true })
--- (same, when Shift is let go first)
-bind(mainMod .. " + SHIFT + " .. mainMod:sub(1, 1) .. mainMod:sub(2):lower() .. "_L", switchLayout, { release = true })
+-- Switch on the first release of a standalone left Alt+Shift chord. Release
+-- binds only arm for the key pressed last, so they miss the opposite order.
+-- Watch all keys to avoid switching during Alt+Shift+key shortcuts.
+if torii_layout_sub then pcall(function() torii_layout_sub:remove() end) end
+local layoutHeld, layoutChord = {}, false
+torii_layout_sub = hl.on("input.keyboard.key", function(code, _, state)
+    local alt, shift = 64, 50 -- XKB keycodes for left Alt and left Shift
+    if state ~= 0 then
+        if layoutHeld[code] then return end
+        layoutHeld[code] = true
+        if code ~= alt and code ~= shift then
+            layoutChord = false
+        elseif layoutHeld[alt] and layoutHeld[shift] then
+            layoutChord = true
+            for key in pairs(layoutHeld) do
+                if key ~= alt and key ~= shift then layoutChord = false; break end
+            end
+        end
+    else
+        if (code == alt or code == shift) and layoutChord then
+            layoutChord = false
+            hl.exec_cmd("hyprctl switchxkblayout all next")
+        end
+        layoutHeld[code] = nil
+    end
+end)
 
 -- Games: Alt is the main modifier here, so Alt+1..0 and friends would never reach a game that uses them. While a Steam game
 -- (Proton windows are "steam_app_<id>") is fullscreen and has the focus, the normal binds are off and only these few stay

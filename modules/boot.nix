@@ -1,4 +1,8 @@
+{ pkgs, ... }:
+
 {
+  environment.systemPackages = [ pkgs.grub2 ];
+
   boot.loader = {
     systemd-boot.enable = false;
     efi.canTouchEfiVariables = true;

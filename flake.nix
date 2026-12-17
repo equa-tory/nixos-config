@@ -28,6 +28,11 @@
       url = "github:tarantsevm/discord-drover-linux/af9b4d91ec52a793166a6515670c9be4e26ae37c";
       flake = false;
     };
+
+    waybridge = {
+      url = "github:equa-tory/waybridge";
+      flake = false;
+    };
   };
 
   outputs = { self, nixpkgs, helium, ... }@inputs: {

@@ -622,7 +622,8 @@
         "hyprland": "hyprland",
         "hyprland-plugins": "hyprland-plugins",
         "nixpkgs": "nixpkgs_4",
-        "nixpkgs-unstable": "nixpkgs-unstable"
+        "nixpkgs-unstable": "nixpkgs-unstable",
+        "waybridge": "waybridge"
       }
     },
     "systems": {
@@ -652,6 +653,22 @@
       "original": {
         "owner": "nix-systems",
         "repo": "default-linux",
+        "type": "github"
+      }
+    },
+    "waybridge": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797537005,
+        "narHash": "sha256-tYZe6GYrTVCA9x/1qYKFSw3MUNGPFpZQ5qkCjVAQFFY=",
+        "owner": "equa-tory",
+        "repo": "waybridge",
+        "rev": "95deb7e852c83836141896560a48d3dc84b3f1a3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "equa-tory",
+        "repo": "waybridge",
         "type": "github"
       }
     },

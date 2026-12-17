@@ -4,7 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
-    
+
     helium.url = "github:oxcl/nix-flake-helium-browser";
     helium.inputs.nixpkgs.follows = "nixpkgs";
 
@@ -35,33 +35,38 @@
     };
   };
 
-  outputs = { self, nixpkgs, helium, ... }@inputs: {
-    nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
-      system = "x86_64-linux";
-      specialArgs = { inherit inputs; };
+  outputs = { self, nixpkgs, helium, ... }@inputs:
+    let
+      mkSystem = host: nixpkgs.lib.nixosSystem {
+        system = "x86_64-linux";
+        specialArgs = { inherit inputs; };
 
-      modules = [
-        ./configuration.nix
-        ./hosts/desktop.nix
+        modules = [
+          ./configuration.nix
+          host
 
-        inputs.home-manager.nixosModules.home-manager
-        {
-          environment.systemPackages = [
-            (helium.packages.x86_64-linux.default.override {
-              flags = [
-                "--proxy-server=socks5://127.0.0.1:10808"
-                "--proxy-bypass-list=localhost;127.0.0.1;192.168.0.0/16;*.lan;<local>"
-              ];
-            })
-            inputs.codex-cli.packages.x86_64-linux.default
-          ];
+          inputs.home-manager.nixosModules.home-manager
 
-          home-manager.useGlobalPkgs = true;
-          home-manager.useUserPackages = true;
-          home-manager.extraSpecialArgs = { inherit inputs; };
-          home-manager.users.equa = import ./home/home.nix;
-        }
-      ];
+          {
+            environment.systemPackages = [
+              (helium.packages.x86_64-linux.default.override {
+                flags = [
+                  "--proxy-server=socks5://127.0.0.1:10808"
+                  "--proxy-bypass-list=localhost;127.0.0.1;192.168.0.0/16;*.lan;<local>"
+                ];
+              })
+              inputs.codex-cli.packages.x86_64-linux.default
+            ];
+
+            home-manager.useGlobalPkgs = true;
+            home-manager.useUserPackages = true;
+            home-manager.extraSpecialArgs = { inherit inputs; };
+            home-manager.users.equa = import ./home/home.nix;
+          }
+        ];
+      };
+    in
+    {
+      nixosConfigurations.nixos = mkSystem ./hosts/desktop.nix;
     };
-  };
 }

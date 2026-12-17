@@ -42,6 +42,7 @@
 
       modules = [
         ./configuration.nix
+        ./hosts/desktop.nix
 
         inputs.home-manager.nixosModules.home-manager
         {

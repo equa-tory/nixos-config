@@ -1,8 +1,5 @@
 {
   imports = [
-    ./hardware-configuration.nix
-    ./modules/boot.nix
-    ./modules/nvidia.nix
     ./modules/audio.nix
     ./modules/desktop.nix
     ./modules/packages.nix
@@ -12,11 +9,8 @@
     ./modules/input.nix
     ./modules/helium.nix
     ./modules/gaming.nix
-    ./modules/storage.nix
-    ./modules/samba.nix
     ./modules/maintenance.nix
     ./modules/swap.nix
-    ./modules/steam-prefixes.nix
   ];
 
   networking.hostName = "nixos";

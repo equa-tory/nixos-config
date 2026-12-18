@@ -1,4 +1,4 @@
-{ username, ... }:
+{ username, lib, ... }:
 
 {
   imports = [
@@ -17,7 +17,7 @@
     ./modules/swap.nix
   ];
 
-  networking.hostName = "nixos";
+  networking.hostName = lib.mkDefault "nixos";
   networking.networkmanager.enable = true;
 
   time.timeZone = "Europe/Moscow";

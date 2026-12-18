@@ -46,6 +46,10 @@
 
   outputs = { self, nixpkgs, helium, ... }@inputs:
     let
+      local = if builtins.pathExists ./hosts/local.nix
+        then import ./hosts/local.nix
+        else null;
+
       mkSystem = host: username: nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs = { inherit inputs username; };
@@ -76,6 +80,9 @@
       };
     in
     {
-      nixosConfigurations.nixos = mkSystem ./hosts/desktop.nix "equa";
+      nixosConfigurations.nixos =
+        if local == null
+        then mkSystem ./hosts/desktop.nix "equa"
+        else mkSystem local.module local.username;
     };
 }

@@ -42,6 +42,9 @@
       url = "github:equa-tory/waybridge";
       flake = false;
     };
+
+    disko.url = "github:nix-community/disko";
+    disko.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs = { self, nixpkgs, helium, ... }@inputs:
@@ -84,5 +87,8 @@
         if local == null
         then mkSystem ./hosts/desktop.nix "equa"
         else mkSystem local.module local.username;
+
+      packages.x86_64-linux.disko =
+        inputs.disko.packages.x86_64-linux.disko;
     };
 }

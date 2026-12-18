@@ -7,4 +7,8 @@
     ../modules/samba.nix
     ../modules/steam-prefixes.nix
   ];
+
+  virtualisation.libvirtd.enable = true;
+  programs.virt-manager.enable = true;
+  users.users.equa.extraGroups = [ "libvirtd" ];
 }

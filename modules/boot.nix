@@ -3,6 +3,11 @@
 {
   environment.systemPackages = [ pkgs.grub2 ];
 
+  environment.shellAliases = {
+    boot-windows = ''sudo grub-reboot "Windows" && sudo reboot'';
+    boot-arch = ''sudo grub-reboot "Torii (Arch Linux)" && sudo reboot'';
+  };
+
   boot.loader = {
     systemd-boot.enable = false;
     efi.canTouchEfiVariables = true;

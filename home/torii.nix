@@ -13,7 +13,7 @@
     imagemagick
     gnome-keyring
     gtk3
-    tesseract
+    (tesseract.override { enableLanguages = [ "eng" "rus" "osd" ]; })
     zbar
     papirus-icon-theme
     sound-theme-freedesktop

@@ -19,6 +19,7 @@
 
   networking.hostName = lib.mkDefault "nixos";
   networking.networkmanager.enable = true;
+  services.speechd.enable = false;
 
   time.timeZone = "Europe/Moscow";
 

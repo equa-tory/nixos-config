@@ -17,7 +17,6 @@
     helium.url = "github:oxcl/nix-flake-helium-browser";
     helium.inputs.nixpkgs.follows = "nixpkgs";
 
-    happ-nix.url = "github:d4hl/happ-nix";
 
     codex-cli.url = "github:sadjow/codex-cli-nix";
 

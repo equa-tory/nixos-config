@@ -165,5 +165,11 @@
     "silent": true,
     "autostart": true,
     "exec": "desktop:kitty.desktop"
+  },
+  {
+    "class": "sbox",
+    "name": "s&box",
+    "workspace": 2,
+    "silent": true
   }
 ]

@@ -22,7 +22,7 @@ let
     done
 
     if ! ${pkgs.netcat-openbsd}/bin/nc -z -w 1 127.0.0.1 10808; then
-      ${pkgs.libnotify}/bin/notify-send "Discord" "Happ proxy unavailable"
+      ${pkgs.libnotify}/bin/notify-send "Discord" "Waybridge proxy unavailable"
       exit 1
     fi
 

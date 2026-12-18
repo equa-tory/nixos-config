@@ -1,15 +1,17 @@
+{ username, ... }:
+
 {
   systemd.tmpfiles.rules = [
-    "d /home/equa/.local/share/steam-prefixes 0755 equa users -"
-    "d /home/equa/.local/share/steam-prefixes/ssd02 0755 equa users -"
-    "d /home/equa/.local/share/steam-prefixes/hdd01 0755 equa users -"
-    "d /home/equa/.local/share/steam-prefixes/hdd02 0755 equa users -"
+    "d /home/${username}/.local/share/steam-prefixes 0755 ${username} users -"
+    "d /home/${username}/.local/share/steam-prefixes/ssd02 0755 ${username} users -"
+    "d /home/${username}/.local/share/steam-prefixes/hdd01 0755 ${username} users -"
+    "d /home/${username}/.local/share/steam-prefixes/hdd02 0755 ${username} users -"
   ];
 
   fileSystems =
     let
       prefix = name: disk: {
-        device = "/home/equa/.local/share/steam-prefixes/${name}";
+        device = "/home/${username}/.local/share/steam-prefixes/${name}";
         fsType = "none";
         options = [
           "bind"

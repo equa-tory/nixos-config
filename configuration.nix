@@ -1,3 +1,5 @@
+{ username, ... }:
+
 {
   imports = [
     ./modules/audio.nix
@@ -18,7 +20,7 @@
 
   time.timeZone = "Europe/Moscow";
 
-  users.users.equa = {
+  users.users.${username} = {
     isNormalUser = true;
     extraGroups = [
       "wheel"

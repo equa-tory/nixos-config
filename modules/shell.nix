@@ -1,6 +1,6 @@
-{ pkgs, ... }:
+{ pkgs, username, ... }:
 
 {
   programs.zsh.enable = true;
-  users.users.equa.shell = pkgs.zsh;
+  users.users.${username}.shell = pkgs.zsh;
 }

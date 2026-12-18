@@ -1,4 +1,6 @@
+{ username, ... }:
+
 {
   programs.ydotool.enable = true;
-  users.users.equa.extraGroups = [ "ydotool" ];
+  users.users.${username}.extraGroups = [ "ydotool" ];
 }

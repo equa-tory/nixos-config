@@ -1,4 +1,4 @@
-{ pkgs, inputs, config, ... }:
+{ pkgs, inputs, config, username, ... }:
 
 {
   programs.hyprland = {
@@ -13,7 +13,7 @@
     settings = {
       initial_session = {
         command = "${config.programs.hyprland.package}/bin/start-hyprland";
-        user = "equa";
+        user = username;
       };
 
       default_session = {

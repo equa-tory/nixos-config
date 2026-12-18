@@ -1,3 +1,5 @@
+{ username, ... }:
+
 {
   imports = [
     ../hardware-configuration.nix
@@ -10,5 +12,5 @@
 
   virtualisation.libvirtd.enable = true;
   programs.virt-manager.enable = true;
-  users.users.equa.extraGroups = [ "libvirtd" ];
+  users.users.${username}.extraGroups = [ "libvirtd" ];
 }

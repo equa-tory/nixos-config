@@ -46,9 +46,9 @@
 
   outputs = { self, nixpkgs, helium, ... }@inputs:
     let
-      mkSystem = host: nixpkgs.lib.nixosSystem {
+      mkSystem = host: username: nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
-        specialArgs = { inherit inputs; };
+        specialArgs = { inherit inputs username; };
 
         modules = [
           ./configuration.nix
@@ -69,13 +69,13 @@
 
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
-            home-manager.extraSpecialArgs = { inherit inputs; };
-            home-manager.users.equa = import ./home/home.nix;
+            home-manager.extraSpecialArgs = { inherit inputs username; };
+            home-manager.users.${username} = import ./home/home.nix;
           }
         ];
       };
     in
     {
-      nixosConfigurations.nixos = mkSystem ./hosts/desktop.nix;
+      nixosConfigurations.nixos = mkSystem ./hosts/desktop.nix "equa";
     };
 }

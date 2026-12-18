@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, username, ... }:
 
 {
   imports = [
@@ -27,7 +27,7 @@
     createDirectories = true;
   };
 
-  home.username = "equa";
-  home.homeDirectory = "/home/equa";
+  home.username = username;
+  home.homeDirectory = "/home/${username}";
   home.stateVersion = "26.05";
 }

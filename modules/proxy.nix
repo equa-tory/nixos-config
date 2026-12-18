@@ -2,7 +2,7 @@
 
 let
   waybridge = pkgs.writeShellScriptBin "waybridge" ''
-    export XRAY_BIN="${pkgs.xray}/bin/xray"
+    export XRAY_BIN="${inputs.nixpkgs-unstable.legacyPackages.x86_64-linux.xray}/bin/xray"
     exec ${pkgs.python3}/bin/python3 \
       ${inputs.waybridge}/waybridge.py "$@"
   '';

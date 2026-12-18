@@ -659,11 +659,11 @@
     "waybridge": {
       "flake": false,
       "locked": {
-        "lastModified": 1797537005,
-        "narHash": "sha256-tYZe6GYrTVCA9x/1qYKFSw3MUNGPFpZQ5qkCjVAQFFY=",
+        "lastModified": 1797618461,
+        "narHash": "sha256-TN4VBIcmN00/3eD5hSQ7SVYlA//xDNSWQYZVIK4qqJY=",
         "owner": "equa-tory",
         "repo": "waybridge",
-        "rev": "95deb7e852c83836141896560a48d3dc84b3f1a3",
+        "rev": "8901c78ab5200f446174cdfb23ec8342c2ac4c13",
         "type": "github"
       },
       "original": {

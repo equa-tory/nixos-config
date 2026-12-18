@@ -26,6 +26,8 @@
 
   environment.sessionVariables = {
     PROTON_USE_NTSYNC = "1";
+    # Steam's overlay input does not work reliably with native Wayland SDL3 games.
+    SDL_VIDEO_DRIVER = "x11";
   };
 
   environment.systemPackages = with pkgs; [

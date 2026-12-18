@@ -389,7 +389,7 @@ torii_layout_sub = hl.on("input.keyboard.key", function(code, _, state)
 end)
 
 -- Games: Alt is the main modifier here, so Alt+1..0 and friends would never reach a game that uses them. While a Steam game
--- (Proton windows are "steam_app_<id>") is fullscreen and has the focus, the normal binds are off and only these few stay
+-- (identified by window class or Steam app ID) is fullscreen and has the focus, the normal binds are off and only these few stay
 -- (Alt+Space launcher, Alt+N control centre, Alt+Tab, Alt+Enter terminal, Alt+Shift+Enter browser, Alt+W / Alt+Shift+W workspace letter; the media keys are "submap_universal", so they work as always). Out of fullscreen (Alt+Shift+F) every bind works again.
 -- While a panel (launcher, control centre, Alt+Tab) is open every bind works too. Alt+Shift+G switches the game keys off by hand (until the focus or fullscreen changes).
 hl.define_submap("game", function()
@@ -402,9 +402,20 @@ hl.define_submap("game", function()
     end
     hl.bind(mainMod .. " + SHIFT + G", hl.dsp.submap("reset"))
 end)
+local function is_steam_game(w)
+    local class = w.class or ""
+    if class:match("^steam_app_%d+$") or class == "steam_app_default" then return true end
+    local pid = tonumber(w.pid)
+    if not pid or pid <= 0 or pid % 1 ~= 0 then return false end
+    local env = io.open("/proc/" .. pid .. "/environ", "rb")
+    if not env then return false end
+    local data = env:read("*a") or ""
+    env:close()
+    return ("\0" .. data):match("\0SteamAppId=%d+\0") ~= nil
+end
 local function game_keys()
     local w = hl.get_active_window()
-    local game = w ~= nil and ((w.class or ""):match("^steam_app_%d+$") ~= nil or w.class == "steam_app_default") and w.fullscreen ~= 0 and not torii_panel_open()
+    local game = w ~= nil and w.fullscreen ~= 0 and is_steam_game(w) and not torii_panel_open()
     -- leaving for another (maybe empty) workspace can keep the game as the "active window" for a while: it only counts while it is on screen
     if game then
         local ws, cur = w.workspace, hl.get_active_workspace and hl.get_active_workspace()

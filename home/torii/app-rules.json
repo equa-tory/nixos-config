@@ -105,9 +105,7 @@
     "name": "Happ 4.8.16 (359)",
     "float": true,
     "silent": true,
-    "remember": true,
-    "autostart": true,
-    "exec": "cmd:happ"
+    "remember": true
   },
   {
     "class": "Tk",
@@ -160,5 +158,12 @@
     "exec": "desktop:torii-web-telegram.desktop",
     "silent": true,
     "workspace": "special:magic"
+  },
+  {
+    "class": "kitty",
+    "name": "zsh",
+    "silent": true,
+    "autostart": true,
+    "exec": "desktop:kitty.desktop"
   }
 ]

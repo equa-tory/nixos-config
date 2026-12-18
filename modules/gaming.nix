@@ -25,7 +25,6 @@
   boot.kernelModules = [ "ntsync" ];
 
   environment.sessionVariables = {
-    PROTON_ENABLE_NVAPI = "1";
     PROTON_USE_NTSYNC = "1";
   };
 

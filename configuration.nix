@@ -4,6 +4,7 @@
   imports = [
     ./modules/audio.nix
     ./modules/desktop.nix
+    ./modules/graphics.nix
     ./modules/packages.nix
     ./modules/proxy.nix
     ./modules/shell.nix

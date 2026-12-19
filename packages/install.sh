@@ -52,6 +52,7 @@ if [[ $mode == 1 ]]; then
     nix --extra-experimental-features 'nix-command flakes' \
         --option accept-flake-config false run .#disko -- \
         --mode destroy,format,mount \
+        --yes-wipe-all-disks \
         --argstr disk "$disk" \
         --arg uefi "$uefi" \
         "$repo/packages/disko.nix"

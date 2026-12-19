@@ -11,6 +11,29 @@ cd "$repo"
 
 echo "=== TORII INSTALLER ==="
 
+echo "1. Public package servers"
+echo "2. Custom Nexus server"
+read -rp "Package servers [1]: " cache_choice
+cache_choice="${cache_choice:-1}"
+nix_cache_options=()
+case "$cache_choice" in
+    1) ;;
+    2)
+        read -rp "Nexus address (e.g. http://192.168.1.50:8090): " cache_server
+        [[ $cache_server =~ ^https?://[a-zA-Z0-9._:-]+/?$ ]] || die "Invalid server address"
+        cache_server="${cache_server%/}"
+        cache_nix="$cache_server/repository/nix-cache"
+        cache_hypr="$cache_server/repository/nix-hyprland"
+        for cache in "$cache_nix" "$cache_hypr"; do
+            curl --fail --silent --show-error --max-time 10 "$cache/nix-cache-info" >/dev/null \
+                || die "Cannot access Nix cache at $cache"
+        done
+        nix_cache_options=(--option substituters "$cache_nix $cache_hypr" \
+            --option extra-trusted-public-keys 'hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc=')
+        ;;
+    *) die "Invalid package server choice" ;;
+esac
+
 read -rp "Username: " username
 [[ $username =~ ^[a-z_][a-z0-9_-]{0,30}$ && $username != root ]] \
     || die "Invalid username"
@@ -50,7 +73,7 @@ if [[ $mode == 1 ]]; then
     [[ $confirm == "ERASE $disk" ]] || die "Cancelled"
 
     nix --extra-experimental-features 'nix-command flakes' \
-        --option accept-flake-config false run .#disko -- \
+        --option accept-flake-config false "${nix_cache_options[@]}" run .#disko -- \
         --mode destroy,format,mount \
         --yes-wipe-all-disks \
         --argstr disk "$disk" \
@@ -179,6 +202,7 @@ fi
 nixos-install --root /mnt \
     --flake "$target#nixos" \
     --option accept-flake-config false \
+    "${nix_cache_options[@]}" \
     --max-jobs "$jobs" --cores 2
 
 nixos-enter --root /mnt -c \

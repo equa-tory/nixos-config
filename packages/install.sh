@@ -50,7 +50,7 @@ if [[ $mode == 1 ]]; then
     [[ $confirm == "ERASE $disk" ]] || die "Cancelled"
 
     nix --extra-experimental-features 'nix-command flakes' \
-        --accept-flake-config run .#disko -- \
+        --option accept-flake-config false run .#disko -- \
         --mode destroy,format,mount \
         --argstr disk "$disk" \
         --arg uefi "$uefi" \
@@ -177,7 +177,7 @@ fi
 
 nixos-install --root /mnt \
     --flake "$target#nixos" \
-    --option accept-flake-config true \
+    --option accept-flake-config false \
     --max-jobs "$jobs" --cores 2
 
 nixos-enter --root /mnt -c \

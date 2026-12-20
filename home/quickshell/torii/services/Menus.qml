@@ -93,8 +93,9 @@ Singleton {
     JsonFetch { id: fTrans;    command: [root.bin("torii-transcode"), "list"];            onDataChanged: root.bump() }
     JsonFetch { id: fHomeAssistant; command: [root.bin("torii-homeassistant"), "status"]; onDataChanged: root.bump() }
     JsonFetch { id: fRemotePower; command: [root.bin("torii-remote-power"), "status"]; onDataChanged: root.bump() }
+    JsonFetch { id: fBootSystems; command: [root.bin("torii-boot-systems"), "list"]; onDataChanged: root.bump() }
     property var emojiNodes: []
-    readonly property var allFetch: [fBrowser, fFiles, fTerminal, fEditor, fEmoji, fProcs, fSounds, fRules, fWins, fSpecials, fSyncApps, fSyncStatus, fBootImgs, fTrans, fHypr, fMons, fRecApps, fClean, fBig, fCalSync, fGit, fWeb, fTui, fLearnHypr, fLearnTmux, fLearnNvim, fNotes, fHomeAssistant, fRemotePower]
+    readonly property var allFetch: [fBrowser, fFiles, fTerminal, fEditor, fEmoji, fProcs, fSounds, fRules, fWins, fSpecials, fSyncApps, fSyncStatus, fBootImgs, fTrans, fHypr, fMons, fRecApps, fClean, fBig, fCalSync, fGit, fWeb, fTui, fLearnHypr, fLearnTmux, fLearnNvim, fNotes, fHomeAssistant, fRemotePower, fBootSystems]
     Connections { target: Theme; function onModeChanged() { root.bump(); } }
     // switches kept in config.json (the badge of a toggle must change at once, not when the menu is reopened)
     Connections { target: Config.capture; function onFreezeChanged() { root.bump(); } }
@@ -1036,8 +1037,53 @@ Singleton {
                  children: () => [
             { id: "poweroff", name: "Shut down", glyph: Icons.poweroff, keep: true, run: () => confirm("Shut down", [bin("torii-power")]) },
             { id: "reboot", name: "Reboot", glyph: Icons.restart, keep: true, run: () => confirm("Reboot", ["systemctl", "reboot"]) },
+            bootSystemsMenu(),
             { id: "logout", name: "Log out", glyph: Icons.logout, keep: true, run: () => confirm("Log out", ["sh", "-c", "uwsm stop || hyprctl dispatch 'hl.dsp.exit()'"]) },
             { id: "suspend", name: "Sleep", glyph: Icons.sleep, keep: true, run: () => confirm("Suspend", ["systemctl", "suspend"]) } ] };
+    }
+
+    Process { id: bootSystemsTerminal; onExited: code => fBootSystems.refresh() }
+    function bootSystemsTerm(title, action, id) {
+        if (bootSystemsTerminal.running) { say("Close the boot systems window first"); return; }
+        const command = '"$1" "$2" "$3"; result=$?; printf "\\nPress Enter to close "; read -r _; exit "$result"';
+        bootSystemsTerminal.command = Apps.wrap(["kitty", "--class", "torii-float", "--title", title,
+            "sh", "-c", command, "sh", bin("torii-boot-systems"), action, id || ""]);
+        bootSystemsTerminal.running = true;
+    }
+    function bootSystemsMenu() {
+        return { id: "bootsystems", name: "Boot systems", glyph: Icons.restart,
+            sub: "Choose GRUB entries or restart into another system", keywords: "grub dual boot windows linux startup",
+            onOpen: () => fBootSystems.refresh(), children: () => {
+                fBootSystems.ensure();
+                const data = fBootSystems.data;
+                if (!data) return [{ id: "loading", name: "Loading systems…" }];
+                const systems = (data.systems || []).map(s => ({
+                    id: s.id, name: s.name, glyph: Icons.power, badge: s.enabled ? "On" : "Off", keep: true,
+                    sub: (s.found ? "Verified boot loader" : "Loader not verified") + " · Enter toggles, Right starts",
+                    run: () => {
+                        if (feeder.running) { say("Please wait"); return; }
+                        runWithInput([bin("torii-boot-systems"), "toggle", s.id], "", code => {
+                            if (code !== 0) say("Could not change selection");
+                            fBootSystems.refresh();
+                        });
+                    },
+                    secondaryLabel: "Start",
+                    secondaryAction: () => {
+                        if (!s.applied && !s.bootnum) { say("Enable and apply this system before starting"); return; }
+                        ask("Restart into " + s.name + "? Enter to confirm", false,
+                            () => bootSystemsTerm("Start " + s.name, "start", s.id));
+                    }
+                }));
+                return [{ id: "current", name: "NixOS", badge: "On", glyph: Icons.power,
+                          sub: "Current system · always available" }].concat(systems).concat([
+                    { id: "scan", name: "Find systems", glyph: Icons.refresh, keep: true,
+                      sub: "Check EFI boot loaders (asks for administrator password)",
+                      run: () => bootSystemsTerm("Find systems", "scan", "") },
+                    { id: "apply", name: "Apply to GRUB", glyph: Icons.upload, keep: true,
+                      badge: data.pending ? "Pending" : "", sub: data.pending ? (data.needs_rebuild ? "First apply rebuilds the NixOS boot configuration" : "Save the selected systems to the boot menu") : "No changes to apply",
+                      run: () => { if (data.pending) bootSystemsTerm("Apply boot menu", "apply", ""); } }
+                ]).concat(data.error ? [{ id: "error", name: "Discovery unavailable", sub: data.error }] : []);
+            } };
     }
 
     // ================= Apps

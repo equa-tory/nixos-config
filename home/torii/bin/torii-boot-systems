@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""Discover EFI boot entries and prepare a per-machine GRUB menu."""
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+EFI_DIR = Path(os.environ.get('TORII_EFI_VARS', '/sys/firmware/efi/efivars'))
+GRUB_DIR = Path(os.environ.get('TORII_GRUB_DIR', '/boot/grub'))
+STATE = Path(os.environ.get('XDG_STATE_HOME', Path.home() / '.local/state')) / 'torii' / 'boot-systems.json'
+EFI_TYPE = 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b'
+
+
+def clean_name(value):
+    value = ''.join(c for c in str(value) if c.isalnum() or c in ' ._()+-').strip()
+    return value[:80] or 'Other system'
+
+
+def valid_uuid(value):
+    return isinstance(value, str) and bool(re.fullmatch(r'[A-Fa-f0-9-]{4,64}', value))
+
+
+def valid_path(value):
+    return isinstance(value, str) and bool(re.fullmatch(r'/EFI/(?:[A-Za-z0-9._+-]+/)*[A-Za-z0-9._+-]+\.efi', value, re.I)) and '..' not in value.split('/')
+
+
+def make_id(fsuuid, loader):
+    key = (fsuuid.upper() + ':' + loader.casefold()).encode()
+    return 'torii-' + hashlib.sha256(key).hexdigest()[:16]
+
+
+def parse_efi(data):
+    # efivarfs prepends four bytes of variable attributes.
+    if len(data) < 10:
+        return None
+    attrs, path_len = struct.unpack_from('<IH', data, 4)
+    pos = 10
+    end_name = pos
+    while end_name + 1 < len(data) and data[end_name:end_name + 2] != b'\0\0':
+        end_name += 2
+    if end_name + 2 > len(data):
+        return None
+    try:
+        name = data[pos:end_name].decode('utf-16le')
+    except UnicodeDecodeError:
+        return None
+    pos = end_name + 2
+    end = pos + path_len
+    if end > len(data):
+        return None
+    partuuid = None
+    loader = ''
+    while pos + 4 <= end:
+        kind, subtype, length = struct.unpack_from('<BBH', data, pos)
+        if length < 4 or pos + length > end:
+            return None
+        node = data[pos:pos + length]
+        if kind == 4 and subtype == 1 and length >= 42 and node[40] == 2 and node[41] == 2:
+            partuuid = str(uuid.UUID(bytes_le=node[24:40]))
+        if kind == 4 and subtype == 4:
+            try:
+                loader += node[4:].decode('utf-16le').rstrip('\0')
+            except UnicodeDecodeError:
+                return None
+        pos += length
+    loader = loader.replace('\\', '/')
+    if not partuuid or not valid_path(loader):
+        return None
+    return {'name': clean_name(name), 'partuuid': partuuid, 'loader': loader, 'active': bool(attrs & 1)}
+
+
+def partitions():
+    output = subprocess.check_output(['lsblk', '--json', '-p', '-o', 'NAME,TYPE,PARTUUID,UUID,FSTYPE,PARTTYPE,LABEL,RM,MOUNTPOINTS'], text=True)
+    found = {}
+    def walk(nodes, removable=False):
+        for node in nodes:
+            removable_here = removable or bool(node.get('rm'))
+            partuuid = node.get('partuuid')
+            if node.get('type') == 'part' and partuuid and not removable_here:
+                found[partuuid.lower()] = node
+            walk(node.get('children', []), removable_here)
+    walk(json.loads(output)['blockdevices'])
+    return found
+
+
+def efi_entries(parts):
+    entries = []
+    uuid_counts = {}
+    for node in parts.values():
+        key = (node.get('uuid') or '').upper()
+        if key:
+            uuid_counts[key] = uuid_counts.get(key, 0) + 1
+    current = None
+    for p in EFI_DIR.glob('BootCurrent-*'):
+        try:
+            raw = p.read_bytes()
+            if len(raw) >= 6:
+                current = struct.unpack_from('<H', raw, 4)[0]
+        except OSError:
+            pass
+        break
+    for p in sorted(EFI_DIR.glob('Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-*')):
+        try:
+            number = int(p.name[4:8], 16)
+            item = parse_efi(p.read_bytes())
+        except (OSError, ValueError, struct.error):
+            continue
+        if not item or not item['active'] or number == current:
+            continue
+        part = parts.get(item['partuuid'])
+        if not part or str(part.get('parttype', '')).lower() != EFI_TYPE or part.get('fstype') not in ('vfat', 'fat'):
+            continue
+        fsuuid = part.get('uuid') or ''
+        if not valid_uuid(fsuuid) or uuid_counts.get(fsuuid.upper()) != 1:
+            continue
+        # Firmware fallback entries commonly duplicate another loader or point to removable media.
+        if item['name'].lower() in ('uefi os', 'fallback linux boot manager'):
+            continue
+        name = item['name']
+        if '/microsoft/boot/' in item['loader'].casefold():
+            name = 'Windows'
+        elif name.lower() == 'limine' and part.get('label'):
+            name = 'Limine (' + clean_name(part['label']) + ')'
+        entries.append({'id': make_id(fsuuid, item['loader']), 'name': name,
+                        'uuid': fsuuid.upper(), 'loader': item['loader'],
+                        'bootnum': f'{number:04X}', 'device': part['name'], 'found': True})
+    return entries
+
+
+def grub_entries(text):
+    entries = []
+    # Only ordinary single-entry EFI chainloaders can be safely managed.
+    pattern = re.compile(r'''(?ms)^\s*menuentry\s+(["'])(.*?)\1[^\n{]*\{(.*?)^\s*\}''')
+    for match in pattern.finditer(text):
+        body = match.group(3)
+        uid = re.search(r'--fs-uuid(?:\s+--set(?:=\w+)?)?\s+["\']?([A-Fa-f0-9-]+)', body)
+        loader = re.search(r'(?m)^\s*chainloader\s+["\']?(/EFI/[A-Za-z0-9._+/-]+\.efi)', body, re.I)
+        if not uid or not loader or not valid_uuid(uid.group(1)) or not valid_path(loader.group(1)):
+            continue
+        fsuuid, path = uid.group(1).upper(), loader.group(1)
+        entries.append({'id': make_id(fsuuid, path), 'name': clean_name(match.group(2)), 'grub_title': match.group(2),
+                        'uuid': fsuuid, 'loader': path, 'enabled': True, 'found': False, 'bootnum': ''})
+    return entries
+
+
+def read_grub():
+    main = GRUB_DIR / 'grub.cfg'
+    custom = GRUB_DIR / 'torii-systems.cfg'
+    try:
+        main_text = main.read_text(errors='replace')
+        if '# torii-boot-systems hook' in main_text and custom.is_file():
+            return grub_entries(custom.read_text(errors='replace'))
+        return grub_entries(main_text)
+    except OSError:
+        return []
+
+
+def read_state():
+    try:
+        data = json.loads(STATE.read_text())
+        return data if isinstance(data, dict) and isinstance(data.get('systems', []), list) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def discover():
+    current = read_grub()
+    merged = {x['id']: dict(x) for x in current}
+    previous = read_state()
+    errors = []
+    for item in previous.get('systems', []):
+        if not isinstance(item, dict) or not valid_uuid(item.get('uuid')) or not valid_path(item.get('loader')):
+            continue
+        if item.get('id') != make_id(item['uuid'], item['loader']):
+            continue
+        if item['id'] in merged:
+            merged[item['id']].update({k: item[k] for k in ('found', 'bootnum', 'device') if k in item})
+            merged[item['id']]['enabled'] = bool(item.get('enabled'))
+        else:
+            merged[item['id']] = item
+    actual = {x['id'] for x in current}
+    systems = sorted(merged.values(), key=lambda x: (x['name'].casefold(), x['uuid']))
+    for item in systems:
+        item['applied'] = item['id'] in actual
+    try:
+        needs_rebuild = '# torii-boot-systems hook' not in (GRUB_DIR / 'grub.cfg').read_text(errors='replace')
+    except OSError:
+        needs_rebuild = True
+    if not EFI_DIR.is_dir():
+        errors.append('Automatic discovery requires UEFI; existing GRUB entries are shown.')
+    return {'systems': systems, 'pending': any(bool(x['enabled']) != x['applied'] for x in systems),
+            'needs_rebuild': needs_rebuild, 'error': '; '.join(errors), 'uefi': EFI_DIR.is_dir()}
+
+
+def same_file_casefold(root, loader):
+    path = root
+    for component in loader.strip('/').split('/'):
+        try:
+            matches = [p for p in path.iterdir() if p.name.casefold() == component.casefold()]
+        except OSError:
+            return False
+        if len(matches) != 1 or matches[0].is_symlink():
+            return False
+        path = matches[0]
+    return path.is_file()
+
+
+def efi_children(path):
+    try:
+        return [p for p in path.iterdir() if not p.is_symlink()]
+    except OSError:
+        return []
+
+
+def scan_root():
+    if not EFI_DIR.is_dir():
+        raise RuntimeError('Automatic system discovery requires UEFI.')
+    parts = partitions()
+    firmware = efi_entries(parts)
+    current_key = None
+    for p in EFI_DIR.glob('BootCurrent-*'):
+        raw = p.read_bytes()
+        if len(raw) >= 6:
+            number = struct.unpack_from('<H', raw, 4)[0]
+            for var in EFI_DIR.glob(f'Boot{number:04X}-*'):
+                current = parse_efi(var.read_bytes())
+                if current and current['partuuid'] in parts:
+                    fsuuid = parts[current['partuuid']].get('uuid') or ''
+                    if valid_uuid(fsuuid):
+                        current_key = make_id(fsuuid, current['loader'])
+                break
+        break
+    counts = {}
+    for node in parts.values():
+        fsuuid = (node.get('uuid') or '').upper()
+        if fsuuid:
+            counts[fsuuid] = counts.get(fsuuid, 0) + 1
+    verified = {}
+    for part in parts.values():
+        fsuuid = (part.get('uuid') or '').upper()
+        if (str(part.get('parttype', '')).lower() != EFI_TYPE or part.get('fstype') not in ('vfat', 'fat')
+                or not valid_uuid(fsuuid) or counts.get(fsuuid) != 1):
+            continue
+        device = part['name']
+        items = [x for x in firmware if x['device'] == device]
+        mountpoints = [p for p in (part.get('mountpoints') or []) if p]
+        temp = None
+        mounted = False
+        try:
+            if mountpoints:
+                root = Path(mountpoints[0])
+            else:
+                temp = tempfile.mkdtemp(prefix='torii-boot-scan-', dir='/run')
+                subprocess.run(['mount', '-t', 'vfat', '-o', 'ro,nosuid,nodev,noexec', '--', device, temp], check=True, stdout=subprocess.DEVNULL)
+                root = Path(temp); mounted = True
+            for item in items:
+                if same_file_casefold(root, item['loader']):
+                    verified[item['id']] = item
+            efi = next((p for p in efi_children(root) if p.name.casefold() == 'efi' and p.is_dir()), None)
+            if not efi:
+                continue
+            for vendor in efi_children(efi):
+                if not vendor.is_dir() or vendor.name.casefold() == 'boot':
+                    continue
+                for item in efi_children(vendor):
+                    possibilities = [item]
+                    if item.is_dir() and vendor.name.casefold() == 'microsoft' and item.name.casefold() == 'boot':
+                        possibilities = efi_children(item)
+                    for loader_file in possibilities:
+                        if not loader_file.is_file() or loader_file.name.casefold() not in (
+                            'bootmgfw.efi', 'grubx64.efi', 'shimx64.efi', 'limine_x64.efi', 'systemd-bootx64.efi'):
+                            continue
+                        loader = '/' + loader_file.relative_to(root).as_posix()
+                        if not valid_path(loader):
+                            continue
+                        key = make_id(fsuuid, loader)
+                        if key == current_key or key in verified:
+                            continue
+                        if loader_file.name.casefold() == 'bootmgfw.efi':
+                            name = 'Windows'
+                        else:
+                            name = clean_name(vendor.name) + (' (' + clean_name(part['label']) + ')' if part.get('label') else '')
+                        verified[key] = {'id': key, 'name': name, 'uuid': fsuuid, 'loader': loader,
+                                         'bootnum': '', 'device': device, 'found': True}
+        finally:
+            if mounted:
+                subprocess.run(['umount', '--', temp], check=True)
+            if temp:
+                os.rmdir(temp)
+    return list(verified.values())
+
+def scan():
+    if not EFI_DIR.is_dir():
+        raise RuntimeError('Automatic system discovery requires UEFI.')
+    print('Scanning EFI boot loaders (administrator password may be required)...', flush=True)
+    proc = subprocess.run(['sudo', 'unshare', '--mount', '--propagation', 'private', sys.executable, str(Path(__file__).resolve()), 'scan-root'],
+                          stdout=subprocess.PIPE, text=True, check=True)
+    scanned = json.loads(proc.stdout)
+    data = discover()
+    merged = {x['id']: x for x in data['systems']}
+    for item in merged.values():
+        item['found'] = False
+        item['bootnum'] = ''
+    for item in scanned:
+        if item['id'] in merged:
+            old = merged[item['id']]
+            item['name'] = old['name']
+            if old.get('grub_title'):
+                item['grub_title'] = old['grub_title']
+            item['enabled'] = old['enabled']
+        else:
+            item['enabled'] = False
+        merged[item['id']] = item
+    data['systems'] = list(merged.values())
+    save(data)
+    print(f"Found {len(scanned)} verified EFI boot loaders.")
+    if not scanned:
+        print('No EFI loaders were found. Existing GRUB entries were kept.')
+
+def save(data):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    fd, path = tempfile.mkstemp(prefix='.boot-', dir=STATE.parent, text=True)
+    try:
+        with os.fdopen(fd, 'w') as f:
+            json.dump({'systems': data['systems']}, f, ensure_ascii=True)
+            f.write('\n')
+        os.replace(path, STATE)
+    finally:
+        if os.path.exists(path):
+            os.unlink(path)
+
+
+def render(systems):
+    lines = ['# Generated by torii-boot-systems.', 'set torii_boot_systems=1']
+    for x in systems:
+        if not x.get('enabled'):
+            continue
+        name, fsuuid, loader = clean_name(x['name']), x['uuid'].upper(), x['loader']
+        if not valid_uuid(fsuuid) or not valid_path(loader) or x['id'] != make_id(fsuuid, loader):
+            raise ValueError('Invalid boot entry')
+        lines.extend([f"menuentry '{name}' --id '{x['id']}' {{",
+                      f"  search --no-floppy --fs-uuid --set=root '{fsuuid}'",
+                      f"  chainloader '{loader}'", '}'])
+    return '\n'.join(lines) + '\n'
+
+
+def apply(data):
+    repo = Path.home() / 'nixos-config'
+    if not (repo / 'flake.nix').is_file():
+        raise RuntimeError('Cannot find ~/nixos-config.')
+    if (GRUB_DIR / 'torii-systems.cfg').is_symlink():
+        raise RuntimeError('Refusing to overwrite a symlink in the boot directory.')
+    content = render(data['systems'])
+    with tempfile.TemporaryDirectory(prefix='torii-grub-') as tmp:
+        src = Path(tmp) / 'torii-systems.cfg'
+        src.write_text(content)
+        subprocess.run(['grub-script-check', str(src)], check=True)
+        # Do not replace the live GRUB menu until the generated source hook is active.
+        main = (GRUB_DIR / 'grub.cfg').read_text(errors='replace')
+        if '# torii-boot-systems hook' not in main:
+            print('Enabling boot settings in NixOS; this may take a while.', flush=True)
+            subprocess.run(['sudo', 'nixos-rebuild', 'boot', '--flake', str(repo) + '#nixos'], check=True)
+            if '# torii-boot-systems hook' not in (GRUB_DIR / 'grub.cfg').read_text(errors='replace'):
+                raise RuntimeError('The rebuilt GRUB configuration does not contain the boot menu hook.')
+        # Temporary file is on the same filesystem so rename is atomic.
+        dest = str(GRUB_DIR / '.torii-systems.cfg.new')
+        subprocess.run(['sudo', 'install', '-m', '0644', '--', str(src), dest], check=True)
+        subprocess.run(['sudo', 'mv', '-f', '--', dest, str(GRUB_DIR / 'torii-systems.cfg')], check=True)
+    print('Boot menu updated.')
+
+def main():
+    action = sys.argv[1] if len(sys.argv) > 1 else 'list'
+    if action == 'scan-root':
+        if os.geteuid() != 0:
+            raise RuntimeError('Administrator access is required.')
+        print(json.dumps(scan_root())); return
+    if action == 'scan':
+        scan(); return
+    data = discover()
+    if action == 'list':
+        print(json.dumps(data)); return
+    if action == 'toggle' and len(sys.argv) == 3:
+        item = next((x for x in data['systems'] if x['id'] == sys.argv[2]), None)
+        if not item:
+            raise ValueError('System not found; scan again.')
+        item['enabled'] = not item['enabled']
+        save(data); return
+    if action == 'apply':
+        apply(data); return
+    if action == 'start' and len(sys.argv) == 3:
+        item = next((x for x in data['systems'] if x['id'] == sys.argv[2]), None)
+        if not item:
+            raise ValueError('System not found; scan again.')
+        if item['applied']:
+            # Existing entries use their original title; managed entries use stable IDs.
+            main = (GRUB_DIR / 'grub.cfg').read_text(errors='replace')
+            managed = '# torii-boot-systems hook' in main and (GRUB_DIR / 'torii-systems.cfg').is_file()
+            entry = item['id'] if managed else item.get('grub_title', item['name'])
+            subprocess.run(['sudo', 'grub-reboot', '--', entry], check=True)
+        else:
+            # Recheck the firmware entry against the current disks before using BootNext.
+            current = efi_entries(partitions())
+            candidate = next((x for x in current if x['id'] == item['id'] and x.get('bootnum')), None)
+            if not candidate or not item.get('found'):
+                raise ValueError('Enable and apply this system before restarting into it.')
+            if not shutil.which('efibootmgr'):
+                raise RuntimeError('Apply the boot settings once to install efibootmgr.')
+            subprocess.run(['sudo', 'efibootmgr', '-n', candidate['bootnum']], check=True)
+        try:
+            subprocess.run(['sudo', 'systemctl', 'reboot'], check=True)
+        except subprocess.SubprocessError:
+            if item['applied']:
+                subprocess.run(['sudo', 'grub-editenv', str(GRUB_DIR / 'grubenv'), 'unset', 'next_entry'], check=False)
+            else:
+                subprocess.run(['sudo', 'efibootmgr', '-N'], check=False)
+            raise
+        return
+    raise ValueError('Usage: torii-boot-systems list|toggle ID|apply|start ID')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)

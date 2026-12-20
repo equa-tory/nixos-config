@@ -49,12 +49,13 @@ echo "UEFI: $uefi"
 
 echo "1. Erase disk and partition automatically"
 echo "2. Use manually prepared partitions"
+echo "3. Install into GPT free space"
 read -rp "Mode: " mode
 
 lsblk -o NAME,SIZE,TYPE,FSTYPE,MODEL,MOUNTPOINTS
 
 disk=""
-if [[ $mode == 1 || ( $mode == 2 && $uefi == false ) ]]; then
+if [[ $mode == 1 || $mode == 3 || ( $mode == 2 && $uefi == false ) ]]; then
     read -rp "Boot disk (e.g. /dev/vda): " disk
     disk="$(readlink -f "$disk")"
     [[ -b $disk && $(lsblk -dnro TYPE "$disk") == disk ]] \
@@ -79,6 +80,16 @@ if [[ $mode == 1 ]]; then
         --argstr disk "$disk" \
         --arg uefi "$uefi" \
         "$repo/packages/disko.nix"
+
+elif [[ $mode == 3 ]]; then
+    source "$repo/packages/partition-free.sh"
+    if partition_free_space "$disk" "$uefi"; then
+        :
+    else
+        partition_status=$?
+        [[ $partition_status == 2 ]] && exit 0
+        die "Partition planning or preparation failed"
+    fi
 
 elif [[ $mode == 2 ]]; then
     mountpoint -q /mnt || die "Mount root at /mnt first"

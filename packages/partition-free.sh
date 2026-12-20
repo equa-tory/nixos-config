@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# GPT planning and installation into one contiguous free region.
+# Sourced by install.sh; planning functions are also usable with disk images.
+
+partition_read_table() {
+    local device=$1 dump line node suffix start size
+    PART_START=() PART_SIZE=() PART_NODE=()
+    dump=$(sfdisk --dump "$device") || return 1
+    PART_DUMP=$dump
+    [[ $dump == *$'label: gpt\n'* ]] || { echo 'Only GPT partition tables are supported.' >&2; return 1; }
+    PART_FIRST=$(awk '/^first-lba:/ {print $2}' <<< "$dump")
+    PART_LAST=$(awk '/^last-lba:/ {print $2}' <<< "$dump")
+    PART_SECTOR=$(awk '/^sector-size:/ {print $2}' <<< "$dump")
+    [[ $PART_FIRST =~ ^[0-9]+$ && $PART_LAST =~ ^[0-9]+$ && $PART_SECTOR =~ ^(512|4096)$ ]] || {
+        echo 'Unsupported GPT geometry.' >&2; return 1;
+    }
+    while IFS= read -r line; do
+        [[ $line == "$device"*' : '* ]] || continue
+        node=${line%% : *}; suffix=${node#"$device"}; suffix=${suffix#p}
+        [[ $suffix =~ ^[1-9][0-9]*$ ]] || { echo 'Unsupported partition name.' >&2; return 1; }
+        [[ $line =~ start=[[:space:]]*([0-9]+) ]] || return 1; start=${BASH_REMATCH[1]}
+        [[ $line =~ size=[[:space:]]*([0-9]+) ]] || return 1; size=${BASH_REMATCH[1]}
+        (( size > 0 && start >= PART_FIRST && start + size - 1 <= PART_LAST )) || return 1
+        PART_NODE[$suffix]=$node; PART_START[$suffix]=$start; PART_SIZE[$suffix]=$size
+    done <<< "$dump"
+}
+
+# Compute aligned gaps after ignoring the partition numbers in DELETE_PARTS.
+partition_find_gaps() {
+    local n start end current aligned align previous=0
+    local -a entries=()
+    GAP_START=() GAP_END=()
+    align=$((1048576 / PART_SECTOR)); current=$PART_FIRST
+    for n in "${!PART_START[@]}"; do
+        [[ ${DELETE_PARTS[$n]:-0} == 1 ]] && continue
+        entries+=("${PART_START[$n]} $((PART_START[$n] + PART_SIZE[$n] - 1))")
+    done
+    if ((${#entries[@]})); then
+        while read -r start end; do
+            [[ $start =~ ^[0-9]+$ && $end =~ ^[0-9]+$ ]] || return 1
+            (( start > previous )) || { echo 'Overlapping partitions are unsupported.' >&2; return 1; }
+            aligned=$(( (current + align - 1) / align * align ))
+            if (( aligned < start )); then GAP_START+=("$aligned"); GAP_END+=("$((start-1))"); fi
+            current=$((end+1)); previous=$end
+        done < <(printf '%s\n' "${entries[@]}" | sort -n -k1,1)
+    fi
+    aligned=$(( (current + align - 1) / align * align ))
+    if (( aligned <= PART_LAST )); then GAP_START+=("$aligned"); GAP_END+=("$PART_LAST"); fi
+}
+
+partition_unmounted() {
+    local disk=$1
+    ! lsblk -nr -o MOUNTPOINTS "$disk" | grep -q '[^[:space:]]' || {
+        echo 'The selected disk has mounted filesystems or active swap.' >&2; return 1;
+    }
+    # Active device-mapper, RAID or other holders must not be modified.
+    [[ $(lsblk -nr -o TYPE "$disk" | grep -cvE '^(disk|part)$' || true) == 0 ]] || {
+        echo 'The selected disk has active device holders.' >&2; return 1;
+    }
+}
+
+partition_protective_mbr() {
+    # A hybrid MBR contains additional legacy entries. Do not alter such disks.
+    od -An -v -tu1 -j 446 -N 64 "$1" | awk '
+        { for (i = 1; i <= NF; i++) { n++; if (n % 16 == 5) { if ($i == 238) protective++; else if ($i != 0) other++ } } }
+        END { exit !(n == 64 && protective == 1 && other == 0) }
+    ' || { echo 'Hybrid or invalid protective MBR is unsupported.' >&2; return 1; }
+}
+
+partition_target_clear() {
+    if findmnt -rn -o TARGET | grep -Eq '^/mnt(/|$)'; then
+        echo '/mnt or a directory below it is already mounted.' >&2
+        return 1
+    fi
+}
+
+partition_free_space() {
+    local disk=$1 uefi=$2 action num i start end usable boot_size root_start root_size
+    local old_dump new_dump boot_uuid root_uuid boot_node root_node nodes line confirm sector node suffix verification used capacity
+    local -a deletions=()
+    local -A PART_START=() PART_SIZE=() PART_NODE=() DELETE_PARTS=()
+    local -a GAP_START=() GAP_END=()
+    local PART_DUMP PART_FIRST PART_LAST PART_SECTOR
+
+    partition_target_clear || return 1
+    partition_unmounted "$disk" || return 1
+    verification=$(LC_ALL=C sfdisk --verify "$disk") || { echo 'Invalid or unsupported partition table.' >&2; return 1; }
+    partition_read_table "$disk" || return 1
+    partition_protective_mbr "$disk" || return 1
+    if [[ $verification =~ Using[[:space:]]+([0-9]+)[[:space:]]+out[[:space:]]+of[[:space:]]+([0-9]+)[[:space:]]+partitions ]]; then
+        used=${BASH_REMATCH[1]}; capacity=${BASH_REMATCH[2]}
+    else
+        echo 'Could not verify the number of GPT partition slots.' >&2; return 1
+    fi
+    (( used == ${#PART_NODE[@]} )) || { echo 'Could not read all partition entries.' >&2; return 1; }
+    old_dump=$PART_DUMP; sector=$PART_SECTOR
+
+    while :; do
+        echo; lsblk -o NAME,PARTN,SIZE,TYPE,FSTYPE,PARTTYPE,MOUNTPOINTS "$disk"
+        echo 'Queued for deletion:'
+        if ((${#DELETE_PARTS[@]})); then
+            for num in "${!DELETE_PARTS[@]}"; do echo "  ${PART_NODE[$num]}"; done
+        else echo '  none'; fi
+        partition_find_gaps || return 1
+        echo 'Free regions after queued deletions:'
+        for i in "${!GAP_START[@]}"; do
+            usable=$(( (GAP_END[i] - GAP_START[i] + 1) * sector / 1048576 ))
+            printf '  %s. sectors %s-%s (%s MiB)\n' "$((i+1))" "${GAP_START[$i]}" "${GAP_END[$i]}" "$usable"
+        done
+        echo 'd NUMBER = queue deletion, u NUMBER = undo, s NUMBER = select free region, c = cancel'
+        read -r -p '> ' action num || return 1
+        case "$action" in
+            c) echo 'Cancelled; no disk changes made.'; return 2 ;;
+            d|u)
+                [[ ${num:-} =~ ^[1-9][0-9]{0,5}$ && -n ${PART_NODE[${num:-0}]:-} ]] || { echo 'Invalid partition number.'; continue; }
+                if [[ $action == d ]]; then DELETE_PARTS[$num]=1; else unset 'DELETE_PARTS[$num]'; fi ;;
+            s)
+                [[ ${num:-} =~ ^[1-9][0-9]{0,5}$ ]] || { echo 'Invalid region.'; continue; }
+                i=$((num-1)); (( i < ${#GAP_START[@]} )) || { echo 'Invalid region.'; continue; }
+                start=${GAP_START[$i]}; end=${GAP_END[$i]}
+                if [[ $uefi == true ]]; then boot_size=$((2*1024*1024*1024/sector)); else boot_size=$((1024*1024/sector)); fi
+                root_start=$((start+boot_size)); root_size=$((end-root_start+1))
+                # Allows the temporary swap required by the installer on low-memory machines.
+                if (( root_size * sector < 40*1024*1024*1024 )); then
+                    echo 'At least 40 GiB for root plus boot space is required.'; continue
+                fi
+                if (( capacity - used + ${#DELETE_PARTS[@]} < 2 )); then
+                    echo 'Two free GPT partition slots are required.'; continue
+                fi
+                break ;;
+            *) echo 'Invalid choice.' ;;
+        esac
+    done
+
+    for num in "${!DELETE_PARTS[@]}"; do deletions+=("$num"); done
+    echo; echo "Disk: $disk"
+    if ((${#deletions[@]})); then
+        echo 'Partitions to delete:'
+        for num in "${deletions[@]}"; do echo "  ${PART_NODE[$num]}"; done
+    else echo 'No existing partitions will be deleted.'; fi
+    echo "Selected sectors: $start-$end"
+    printf 'Root size: %.1f GiB\n' "$(awk -v bytes="$((root_size * sector))" 'BEGIN { print bytes / 1073741824 }')"
+    if [[ $uefi == true ]]; then echo 'Create: 2 GiB EFI partition and ext4 root'; else echo 'Create: 1 MiB BIOS boot partition and ext4 root'; fi
+    if [[ $uefi == true ]]; then
+        echo 'Installation will add a firmware boot entry and may change boot order.'
+    else
+        echo 'Installation will write GRUB boot code to this disk and may change the existing boot menu.'
+    fi
+    echo 'All data in the selected region and queued partitions will be destroyed.'
+    read -r -p "Type APPLY $disk to confirm: " confirm || return 1
+    [[ $confirm == "APPLY $disk" ]] || { echo 'Cancelled; no disk changes made.'; return 2; }
+
+    partition_target_clear || return 1
+    partition_unmounted "$disk" || return 1
+    partition_protective_mbr "$disk" || return 1
+    new_dump=$(sfdisk --dump "$disk") || return 1
+    [[ $new_dump == "$old_dump" ]] || { echo 'Partition table changed; restart planning.' >&2; return 1; }
+    boot_uuid=$(cat /proc/sys/kernel/random/uuid); root_uuid=$(cat /proc/sys/kernel/random/uuid)
+    if ((${#deletions[@]})); then
+        sfdisk --delete "$disk" "${deletions[@]}" || {
+            echo 'Deleting partitions failed; inspect the disk before retrying.' >&2; return 1;
+        }
+    fi
+    if [[ $uefi == true ]]; then
+        line='C12A7328-F81F-11D2-BA4B-00A0C93EC93B'
+    else
+        line='21686148-6449-6E6F-744E-656564454649'
+    fi
+    printf 'start=%s, size=%s, type=%s, uuid=%s\nstart=%s, size=%s, type=L, uuid=%s\n' \
+        "$start" "$boot_size" "$line" "$boot_uuid" "$root_start" "$root_size" "$root_uuid" |
+        sfdisk --append --wipe never --wipe-partitions never "$disk" || {
+            echo 'Partition changes were only partially applied; inspect the disk before retrying.' >&2; return 1;
+        }
+    new_dump=$(sfdisk --dump "$disk") || return 1
+    while IFS= read -r line; do
+        [[ $line == "$disk"*' : '* ]] || continue
+        node=${line%% : *}; suffix=${node#"$disk"}; suffix=${suffix#p}
+        [[ ${DELETE_PARTS[$suffix]:-0} == 1 ]] && continue
+        grep -Fxq -- "$line" <<< "$new_dump" || {
+            echo 'An untouched partition entry changed; nothing was formatted.' >&2; return 1;
+        }
+    done <<< "$old_dump"
+    blockdev --rereadpt "$disk" || return 1
+    udevadm settle || return 1
+    nodes=$(lsblk -nrpo NAME,PARTUUID "$disk")
+    boot_node=$(awk -v u="$boot_uuid" 'tolower($2)==tolower(u) {print $1}' <<< "$nodes")
+    root_node=$(awk -v u="$root_uuid" 'tolower($2)==tolower(u) {print $1}' <<< "$nodes")
+    [[ -b $boot_node && -b $root_node && $boot_node != "$root_node" ]] || {
+        echo 'Could not identify the new partitions; nothing was formatted.' >&2; return 1;
+    }
+    partition_read_table "$disk" || return 1
+    suffix=${boot_node#"$disk"}; suffix=${suffix#p}
+    [[ ${PART_START[$suffix]:-} == "$start" && ${PART_SIZE[$suffix]:-} == "$boot_size" ]] || {
+        echo 'Boot partition geometry did not match the plan; nothing was formatted.' >&2; return 1;
+    }
+    suffix=${root_node#"$disk"}; suffix=${suffix#p}
+    [[ ${PART_START[$suffix]:-} == "$root_start" && ${PART_SIZE[$suffix]:-} == "$root_size" ]] || {
+        echo 'Root partition geometry did not match the plan; nothing was formatted.' >&2; return 1;
+    }
+    wipefs --all --force "$root_node" || return 1
+    mkfs.ext4 -F "$root_node" || return 1
+    if [[ $uefi == true ]]; then
+        wipefs --all --force "$boot_node" || return 1
+        mkfs.vfat -F 32 "$boot_node" || return 1
+    fi
+    mount -t ext4 "$root_node" /mnt || return 1
+    if [[ $uefi == true ]]; then mkdir -p /mnt/boot; mount -t vfat "$boot_node" /mnt/boot || return 1; fi
+}

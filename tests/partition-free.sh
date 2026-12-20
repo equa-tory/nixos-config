@@ -27,6 +27,7 @@ partition_find_gaps
 (
     partition_target_clear() { return 0; }
     partition_unmounted() { return 0; }
+    partition_kernel_matches() { return 0; }
     lsblk() { return 0; }
     partition_free_space "$image" false <<<'d 2
 u 2
@@ -40,6 +41,7 @@ grep -q 'Cancelled; no disk changes made' "$tmpdir/output"
 (
     partition_target_clear() { return 0; }
     partition_unmounted() { return 0; }
+    partition_kernel_matches() { return 0; }
     lsblk() { return 0; }
     partition_free_space "$image" false <<<'d 2
 s 1
@@ -73,6 +75,7 @@ slots_before=$(sfdisk --dump "$slots")
 (
     partition_target_clear() { return 0; }
     partition_unmounted() { return 0; }
+    partition_kernel_matches() { return 0; }
     lsblk() { return 0; }
     partition_free_space "$slots" false <<<'s 1
 c' > "$tmpdir/slots-output" && exit 1 || :

@@ -15,6 +15,8 @@ uefi=false
 [[ -d /sys/firmware/efi ]] && uefi=true
 echo "UEFI: $uefi"
 
+source "$repo/packages/install-ui.sh"
+ui_init
 source "$repo/packages/install-menu.sh"
 if installer_setup; then
     :

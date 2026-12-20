@@ -96,7 +96,7 @@ partition_notice() {
 }
 
 partition_ui_choice() {
-    local n i size fstype parttype description mark available index region_size minimum=40961
+    local n i size fstype parttype fslabel partlabel description mark available index region_size minimum=40961
     local -a labels=() kinds=() values=()
     if ((${#PART_NODE[@]})); then
         while read -r n; do
@@ -107,6 +107,10 @@ partition_ui_choice() {
                 c12a7328-f81f-11d2-ba4b-00a0c93ec93b) description="EFI${fstype:+, $fstype}" ;;
                 *) description=${fstype:--} ;;
             esac
+            fslabel=$(lsblk -dnro LABEL "${PART_NODE[$n]}")
+            partlabel=$(lsblk -dnro PARTLABEL "${PART_NODE[$n]}")
+            [[ -z $fslabel ]] || description+="  label: $fslabel"
+            [[ -z $partlabel || $partlabel == "$fslabel" ]] || description+="  partition: $partlabel"
             if [[ ${DELETE_PARTS[$n]:-0} == 1 ]]; then
                 mark=$'\033[1;31m[x]'; labels+=("$mark ${PART_NODE[$n]}  ${size:-?}  $description  (delete)"$'\033[0m')
             else
@@ -185,7 +189,7 @@ partition_free_space() {
         if [[ ${UI_ACTIVE:-0} == 1 ]]; then
             partition_ui_choice
         else
-            echo; lsblk -o NAME,PARTN,SIZE,TYPE,FSTYPE,PARTTYPE,MOUNTPOINTS "$disk"
+            echo; lsblk -o NAME,PARTN,SIZE,TYPE,FSTYPE,LABEL,PARTLABEL,PARTTYPE,MOUNTPOINTS "$disk"
             echo 'Queued for deletion:'
             if ((${#DELETE_PARTS[@]})); then
                 for num in "${!DELETE_PARTS[@]}"; do echo "  PARTN $num: ${PART_NODE[$num]}"; done

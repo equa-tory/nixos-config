@@ -18,8 +18,6 @@
     helium.inputs.nixpkgs.follows = "nixpkgs";
 
 
-    codex-cli.url = "github:sadjow/codex-cli-nix";
-
     hyprland.url = "github:hyprwm/Hyprland/v0.57.2";
 
     home-manager = {
@@ -70,7 +68,6 @@
                   "--proxy-bypass-list=localhost;127.0.0.1;192.168.0.0/16;*.lan;<local>"
                 ];
               })
-              inputs.codex-cli.packages.x86_64-linux.default
             ];
 
             home-manager.useGlobalPkgs = true;

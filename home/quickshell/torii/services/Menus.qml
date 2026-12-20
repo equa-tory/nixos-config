@@ -1549,7 +1549,10 @@ Singleton {
                  sorted: true, children: () => {
             if (!Bt.available) return [{ id: "none", name: "No Bluetooth adapter", sub: "" }];
             const out = [
-                { id: "power", name: Bt.powered ? "Turn off" : "Turn on", glyph: Icons.power, badge: Bt.powered ? "On" : "Off", keep: true, run: () => Bt.setPowered(!Bt.powered) }
+                { id: "power", name: Bt.powered ? "Turn off" : "Turn on", glyph: Icons.power, badge: Bt.powered ? "On" : "Off", keep: true, run: () => Bt.setPowered(!Bt.powered) },
+                { id: "windows-sync", name: "Sync pairing from Windows", glyph: Icons.refresh,
+                  keywords: "dual boot windows bluetooth pairing", sub: "Fix paired devices after switching systems",
+                  run: () => floatTerm("Sync Bluetooth pairing", ["sh", "-c", '"$HOME/.config/torii/bin/torii-bt-windows"; printf "\\nPress Enter to close "; read _']) }
             ];
             if (!Bt.powered) return out;
             out.push({ id: "scan", name: Bt.scanning ? "Stop scanning" : "Scan for new devices", glyph: Icons.refresh, keep: true, run: () => Bt.setScanning(!Bt.scanning) });

@@ -26,6 +26,7 @@ in
     cava
     libqalculate
     libnotify
+    chntpw
   ];
 
   xdg.configFile."quickshell".source =

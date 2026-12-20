@@ -144,7 +144,7 @@
   },
   {
     "class": "discord",
-    "name": "#ⓘсервер | SideHub - Discord",
+    "name": "Squad_2 | SideHub - Discord",
     "workspace": "special:magic",
     "silent": true,
     "float": false,
@@ -171,5 +171,11 @@
     "name": "s&box",
     "workspace": 2,
     "silent": true
+  },
+  {
+    "class": "hyprland-dialog",
+    "name": "hyprland-dialog",
+    "silent": true,
+    "workspace": 2
   }
 ]

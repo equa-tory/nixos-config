@@ -139,6 +139,11 @@
         "name": "File auto mover",
         "pin": 1792436427507,
         "where": "Trigger"
+      },
+      "apps/app:discord": {
+        "name": "Discord",
+        "where": "",
+        "pin": 1797682761948
       }
     }
   },

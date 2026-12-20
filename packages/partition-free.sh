@@ -82,6 +82,7 @@ partition_free_space() {
     local -a GAP_START=() GAP_END=()
     local PART_DUMP PART_FIRST PART_LAST PART_SECTOR
 
+    PARTITION_APPLIED=0
     partition_target_clear || return 1
     partition_unmounted "$disk" || return 1
     verification=$(LC_ALL=C sfdisk --verify "$disk") || { echo 'Invalid or unsupported partition table.' >&2; return 1; }
@@ -95,22 +96,33 @@ partition_free_space() {
     (( used == ${#PART_NODE[@]} )) || { echo 'Could not read all partition entries.' >&2; return 1; }
     old_dump=$PART_DUMP; sector=$PART_SECTOR
 
+    echo
+    echo 'Partition planner: no changes are made while you plan.'
+    echo 'Optionally queue partitions for deletion, then select one resulting free region.'
+    echo 'Only queued partitions will be deleted; existing partitions are not resized.'
+    echo 'You will see a final summary before any disk changes.'
     while :; do
         echo; lsblk -o NAME,PARTN,SIZE,TYPE,FSTYPE,PARTTYPE,MOUNTPOINTS "$disk"
         echo 'Queued for deletion:'
         if ((${#DELETE_PARTS[@]})); then
-            for num in "${!DELETE_PARTS[@]}"; do echo "  ${PART_NODE[$num]}"; done
+            for num in "${!DELETE_PARTS[@]}"; do echo "  PARTN $num: ${PART_NODE[$num]}"; done
         else echo '  none'; fi
         partition_find_gaps || return 1
         echo 'Free regions after queued deletions:'
         for i in "${!GAP_START[@]}"; do
             usable=$(( (GAP_END[i] - GAP_START[i] + 1) * sector / 1048576 ))
-            printf '  %s. sectors %s-%s (%s MiB)\n' "$((i+1))" "${GAP_START[$i]}" "${GAP_END[$i]}" "$usable"
+            printf '  %s. %.1f GiB (%s MiB, sectors %s-%s)\n' "$((i+1))" "$(awk -v m="$usable" 'BEGIN { print m / 1024 }')" "$usable" "${GAP_START[$i]}" "${GAP_END[$i]}"
         done
-        echo 'd NUMBER = queue deletion, u NUMBER = undo, s NUMBER = select free region, c = cancel'
-        read -r -p '> ' action num || return 1
+        echo 'Choose a PARTN number from the disk list; region numbers are shown under Free regions.'
+        echo '  d NUMBER  queue a partition for deletion (example: d 2 for /dev/vda2)'
+        echo '  u NUMBER  undo a queued deletion'
+        echo '  s NUMBER  select a free region (example: s 1)'
+        echo '  :back     choose another disk (clears the queue)'
+        echo '  :quit     cancel the installer; no changes have been made'
+        read -r -p '> ' action num || return 3
         case "$action" in
-            c) echo 'Cancelled; no disk changes made.'; return 2 ;;
+            :back|b) echo 'Returning to disk selection; queued deletions cleared.'; return 2 ;;
+            :quit|q|c) echo 'Cancelled; no disk changes made.'; return 3 ;;
             d|u)
                 [[ ${num:-} =~ ^[1-9][0-9]{0,5}$ && -n ${PART_NODE[${num:-0}]:-} ]] || { echo 'Invalid partition number.'; continue; }
                 if [[ $action == d ]]; then DELETE_PARTS[$num]=1; else unset 'DELETE_PARTS[$num]'; fi ;;
@@ -127,28 +139,33 @@ partition_free_space() {
                 if (( capacity - used + ${#DELETE_PARTS[@]} < 2 )); then
                     echo 'Two free GPT partition slots are required.'; continue
                 fi
+                deletions=()
+                for num in "${!DELETE_PARTS[@]}"; do deletions+=("$num"); done
+                echo; echo "Disk: $disk"
+                if ((${#deletions[@]})); then
+                    echo 'Partitions to delete:'
+                    for num in "${deletions[@]}"; do echo "  ${PART_NODE[$num]}"; done
+                else echo 'No existing partitions will be deleted.'; fi
+                echo "Selected sectors: $start-$end"
+                printf 'Root size: %.1f GiB\n' "$(awk -v bytes="$((root_size * sector))" 'BEGIN { print bytes / 1073741824 }')"
+                if [[ $uefi == true ]]; then echo 'Create: 2 GiB EFI partition and ext4 root'; else echo 'Create: 1 MiB BIOS boot partition and ext4 root'; fi
+                if [[ $uefi == true ]]; then
+                    echo 'Installation will add a firmware boot entry and may change boot order.'
+                else
+                    echo 'Installation will write GRUB boot code to this disk and may change the existing boot menu.'
+                fi
+                echo 'All data in the selected region and queued partitions will be destroyed.'
+                echo 'Changes begin immediately after confirmation. Enter :back to revise the queue or :quit to cancel.'
+                read -r -p "Type APPLY $disk to confirm: " confirm || return 3
+                case "$confirm" in
+                    :back|b) echo 'Returning to the partition menu; queued deletions are kept.'; continue ;;
+                    :quit|q|c) echo 'Cancelled; no disk changes made.'; return 3 ;;
+                esac
+                [[ $confirm == "APPLY $disk" ]] || { echo 'Confirmation did not match; review the plan again.'; continue; }
                 break ;;
             *) echo 'Invalid choice.' ;;
         esac
     done
-
-    for num in "${!DELETE_PARTS[@]}"; do deletions+=("$num"); done
-    echo; echo "Disk: $disk"
-    if ((${#deletions[@]})); then
-        echo 'Partitions to delete:'
-        for num in "${deletions[@]}"; do echo "  ${PART_NODE[$num]}"; done
-    else echo 'No existing partitions will be deleted.'; fi
-    echo "Selected sectors: $start-$end"
-    printf 'Root size: %.1f GiB\n' "$(awk -v bytes="$((root_size * sector))" 'BEGIN { print bytes / 1073741824 }')"
-    if [[ $uefi == true ]]; then echo 'Create: 2 GiB EFI partition and ext4 root'; else echo 'Create: 1 MiB BIOS boot partition and ext4 root'; fi
-    if [[ $uefi == true ]]; then
-        echo 'Installation will add a firmware boot entry and may change boot order.'
-    else
-        echo 'Installation will write GRUB boot code to this disk and may change the existing boot menu.'
-    fi
-    echo 'All data in the selected region and queued partitions will be destroyed.'
-    read -r -p "Type APPLY $disk to confirm: " confirm || return 1
-    [[ $confirm == "APPLY $disk" ]] || { echo 'Cancelled; no disk changes made.'; return 2; }
 
     partition_target_clear || return 1
     partition_unmounted "$disk" || return 1
@@ -156,6 +173,7 @@ partition_free_space() {
     new_dump=$(sfdisk --dump "$disk") || return 1
     [[ $new_dump == "$old_dump" ]] || { echo 'Partition table changed; restart planning.' >&2; return 1; }
     boot_uuid=$(cat /proc/sys/kernel/random/uuid); root_uuid=$(cat /proc/sys/kernel/random/uuid)
+    PARTITION_APPLIED=1
     if ((${#deletions[@]})); then
         sfdisk --delete "$disk" "${deletions[@]}" || {
             echo 'Deleting partitions failed; inspect the disk before retrying.' >&2; return 1;

@@ -36,6 +36,20 @@ c' > "$tmpdir/output" && exit 1 || :
 grep -q 'At least 40 GiB' "$tmpdir/output"
 grep -q 'Cancelled; no disk changes made' "$tmpdir/output"
 [[ $(sfdisk --dump "$image") == "$before" ]]
+# Returning from the final summary keeps the queue, where it can be undone.
+(
+    partition_target_clear() { return 0; }
+    partition_unmounted() { return 0; }
+    lsblk() { return 0; }
+    partition_free_space "$image" false <<<'d 2
+s 1
+:back
+u 2
+:quit' > "$tmpdir/back-output" && exit 1 || :
+)
+grep -q 'queued deletions are kept' "$tmpdir/back-output"
+grep -q 'Cancelled; no disk changes made' "$tmpdir/back-output"
+[[ $(sfdisk --dump "$image") == "$before" ]]
 # The operations used by the installer must preserve unrelated GPT entries and data.
 sfdisk --delete "$image" 2 >/dev/null
 printf 'start=2099200,size=2048,type=21686148-6449-6E6F-744E-656564454649,uuid=24d7b29b-ce2d-49d5-a344-14b6ed83dedd\nstart=2101248,size=109898752,type=L,uuid=8876b04d-feb5-4f4b-9a7b-8ab27b20798c\n' | sfdisk --append --wipe never --wipe-partitions never "$image" >/dev/null

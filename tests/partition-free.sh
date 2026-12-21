@@ -45,10 +45,12 @@ grep -q 'Cancelled; no disk changes made' "$tmpdir/output"
     lsblk() { return 0; }
     partition_free_space "$image" false <<<'d 2
 s 1
+45
 :back
 u 2
 :quit' > "$tmpdir/back-output" && exit 1 || :
 )
+grep -q 'Root size: 45.0 GiB' "$tmpdir/back-output"
 grep -q 'queued deletions are kept' "$tmpdir/back-output"
 grep -q 'Cancelled; no disk changes made' "$tmpdir/back-output"
 [[ $(sfdisk --dump "$image") == "$before" ]]

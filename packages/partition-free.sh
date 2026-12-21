@@ -160,7 +160,7 @@ partition_free_space() {
     local -A PART_START=() PART_SIZE=() PART_NODE=() DELETE_PARTS=()
     local -a GAP_START=() GAP_END=()
     local PART_DUMP PART_FIRST PART_LAST PART_SECTOR
-    local PARTITION_CURSOR=0 details root_gib summary_index summary_count
+    local PARTITION_CURSOR=0 details root_gib summary_index summary_count size_answer max_gib
 
     PARTITION_APPLIED=0
     partition_target_clear || return 1
@@ -226,6 +226,27 @@ partition_free_space() {
                 if (( capacity - used + ${#DELETE_PARTS[@]} < 2 )); then
                     partition_notice 'Two free GPT partition slots are required.'; continue
                 fi
+                max_gib=$((root_size * sector / 1073741824))
+                while :; do
+                    if [[ ${UI_ACTIVE:-0} == 1 ]]; then
+                        UI_DETAILS=''
+                        ui_input 'Root partition size' "Enter GiB (40-$max_gib), or leave blank for all available space." ''
+                        case "$UI_ACTION" in back) size_answer=:back ;; quit) size_answer=:quit ;; select) size_answer=$UI_VALUE ;; esac
+                    else
+                        read -r -p "Root size in GiB (40-$max_gib; blank uses all; :back/:quit): " size_answer || return 3
+                    fi
+                    case "$size_answer" in
+                        :back) break ;;
+                        :quit) echo 'Cancelled; no disk changes made.'; return 3 ;;
+                        '') break ;;
+                    esac
+                    if [[ $size_answer =~ ^[1-9][0-9]{0,8}$ ]] && (( size_answer >= 40 && size_answer <= max_gib )); then
+                        root_size=$((size_answer * 1073741824 / sector))
+                        break
+                    fi
+                    partition_notice "Enter a whole number from 40 to $max_gib, or leave blank."
+                done
+                [[ $size_answer != :back ]] || continue
                 deletions=()
                 for num in "${!DELETE_PARTS[@]}"; do deletions+=("$num"); done
                 root_gib=$(awk -v bytes="$((root_size * sector))" 'BEGIN { printf "%.1f", bytes / 1073741824 }')
@@ -262,7 +283,7 @@ partition_free_space() {
                         echo 'Partitions to delete:'
                         for num in "${deletions[@]}"; do echo "  ${PART_NODE[$num]}"; done
                     else echo 'No existing partitions will be deleted.'; fi
-                    echo "Selected sectors: $start-$end"
+                    echo "New partition sectors: $start-$((root_start + root_size - 1))"
                     printf 'Root size: %s GiB\n' "$root_gib"
                     if [[ $uefi == true ]]; then echo 'Create: 2 GiB EFI partition and ext4 root'; else echo 'Create: 1 MiB BIOS boot partition and ext4 root'; fi
                     if [[ $uefi == true ]]; then
@@ -270,7 +291,7 @@ partition_free_space() {
                     else
                         echo 'Installation will write GRUB boot code to this disk and may change the existing boot menu.'
                     fi
-                    echo 'All data in the selected region and queued partitions will be destroyed.'
+                    echo 'All data in the new partitions and queued partitions will be destroyed.'
                     echo 'Changes begin immediately after confirmation. Enter :back to revise the queue or :quit to cancel.'
                     read -r -p "Type APPLY $disk to confirm: " confirm || return 3
                 fi

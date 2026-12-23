@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=ssh dorm
+Comment=TUI: ssh equa@192.168.1.50
+Icon=utilities-terminal
+Exec=kitty --title 'ssh dorm' /home/equa/apps/ssh-dorm/run.sh
+Terminal=false
+X-Torii-Tui=true

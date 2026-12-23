@@ -20,6 +20,7 @@
     nano
     kitty
     gh
+    codex
     openssh
     rsync
   ];

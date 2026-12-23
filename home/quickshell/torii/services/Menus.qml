@@ -584,6 +584,9 @@ Singleton {
         return { id: "trigger", name: "Trigger", glyph: Icons.flash, sub: "Capture, convert, remind, switches", children: () => [
             captureMenu(t),
             transcodeMenu(),
+            { id: "steam-defaults", name: "Steam game defaults", glyph: Icons.flash, keywords: "steam games gamemode proton launch options",
+              sub: "Apply game defaults; close Steam first",
+              run: () => floatTerm("Steam game defaults", ["sh", "-c", 'bash "$HOME/nixos-config/packages/steam-defaults.sh"; printf "\nPress Enter to close "; read _']) },
             { id: "emoji", name: "Emoji", glyph: Icons.emoji, sub: "Copy and type an emoji", noSearch: true, sorted: true, grid: true,
               children: () => { fEmoji.ensure(); return emojiNodes; } },
             { id: "pushprivate", name: "Push private backup", glyph: Icons.flash, keywords: "backup telegram discord login browser profile server torii-private",

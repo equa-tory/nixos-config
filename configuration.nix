@@ -15,6 +15,7 @@
     ./modules/gaming.nix
     ./modules/maintenance.nix
     ./modules/swap.nix
+    ./modules/storage.nix
   ];
 
   networking.hostName = lib.mkDefault "nixos";

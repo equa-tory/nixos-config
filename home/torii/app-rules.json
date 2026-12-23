@@ -144,7 +144,7 @@
   },
   {
     "class": "discord",
-    "name": "Squad_2 | SideHub - Discord",
+    "name": "Friends - Discord",
     "workspace": "special:magic",
     "silent": true,
     "float": false,
@@ -177,5 +177,21 @@
     "name": "hyprland-dialog",
     "silent": true,
     "workspace": 2
+  },
+  {
+    "class": "chrome-web.telegram.org__a_-Default",
+    "name": "Telegram",
+    "workspace": "special:magic",
+    "silent": true,
+    "autostart": true,
+    "exec": "desktop:torii-web-telegram.desktop"
+  },
+  {
+    "class": "chrome-192.168.1.160__dashboard-dom_0-Default",
+    "name": "Дом – Home Assistant",
+    "workspace": "h",
+    "silent": true,
+    "autostart": true,
+    "exec": "desktop:torii-web-home-assistant.desktop"
   }
 ]

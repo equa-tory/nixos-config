@@ -23,8 +23,21 @@ def run(*args):
 
 def windows_hives():
     data = json.loads(run('findmnt', '--json', '--list', '-o', 'TARGET').stdout)
-    return sorted({str(Path(fs['target']) / HIVE_SUFFIX) for fs in data['filesystems']
-                   if fs.get('target') and (Path(fs['target']) / HIVE_SUFFIX).is_file()})
+    hives = set()
+    for fs in data['filesystems']:
+        target = fs.get('target')
+        if not target:
+            continue
+        # Some system mounts (notably /run/keys) are intentionally
+        # inaccessible to the desktop user. They are not Windows volumes;
+        # skip them rather than aborting the whole scan.
+        try:
+            hive = Path(target) / HIVE_SUFFIX
+            if hive.is_file():
+                hives.add(str(hive))
+        except OSError:
+            continue
+    return sorted(hives)
 
 
 def export(hive, key):
@@ -136,7 +149,10 @@ def main():
     reged = shutil.which('reged')
     if not reged:
         raise RuntimeError('Windows registry reader is not installed; rebuild the NixOS configuration.')
-    subprocess.run(['sudo', sys.executable, os.path.realpath(__file__), '--sync', hive, reged], check=True)
+    command = [sys.executable, os.path.realpath(__file__), '--sync', hive, reged]
+    if os.geteuid() != 0:
+        command.insert(0, 'sudo')
+    subprocess.run(command, check=True)
 
 
 if __name__ == '__main__':

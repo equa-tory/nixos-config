@@ -24,6 +24,7 @@
     "shuffle": "5",
     "noShuffle": [
       "05.jpg",
+      "06.jpg",
       "15.jpg",
       "4c626467-2642-4e39-85e2-d3142f73fa33.png",
       "5739270.png",
@@ -33,7 +34,8 @@
       "mahiru-shiina-sakura-whisper.960x540.mp4",
       "plaid2.png",
       "thumb-1920-1325101-1312023514.png",
-      "wp12027008-3506138153.png"
+      "wp12027008-3506138153.png",
+      "yor-forger-in-bloom-spy-family.mp4"
     ]
   },
   "theme": {
@@ -70,6 +72,11 @@
       "trigger/capture"
     ],
     "custom": {
+      "apps/app:discord": {
+        "name": "Discord",
+        "pin": 1797682761948,
+        "where": ""
+      },
       "apps/app:org.telegram.desktop": {
         "hide": true,
         "name": "Telegram",
@@ -130,20 +137,10 @@
         "name": "Add the focused app",
         "where": ""
       },
-      "todo": {
-        "name": "Todo",
-        "pin": 1792527123545,
-        "where": ""
-      },
       "trigger/automove": {
         "name": "File auto mover",
         "pin": 1792436427507,
         "where": "Trigger"
-      },
-      "apps/app:discord": {
-        "name": "Discord",
-        "where": "",
-        "pin": 1797682761948
       }
     }
   },

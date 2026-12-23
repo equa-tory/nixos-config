@@ -157,7 +157,7 @@ Singleton {
             }
             property JsonObject widgets: JsonObject {
                 // shown only while the launcher or the control panel is open: system, claude, codex, battery
-                property var left: []
+                property var left: ["claude", "codex"]
                 property var right: ["battery"]
                 // always-on widgets you moved off the notch (language, letters, workspaces, special, weather)
                 property var off: []

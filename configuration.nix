@@ -1,21 +1,36 @@
+{ username, lib, ... }:
+
 {
   imports = [
-    ./hardware-configuration.nix
-    ./modules/boot.nix
-    ./modules/nvidia.nix
     ./modules/audio.nix
     ./modules/desktop.nix
+    ./modules/boot-common.nix
+    ./modules/graphics.nix
     ./modules/packages.nix
+    ./modules/proxy.nix
+    ./modules/shell.nix
+    ./modules/bluetooth.nix
+    ./modules/input.nix
+    ./modules/helium.nix
+    ./modules/gaming.nix
+    ./modules/maintenance.nix
+    ./modules/swap.nix
   ];
 
-  networking.hostName = "nixos";
+  networking.hostName = lib.mkDefault "nixos";
   networking.networkmanager.enable = true;
+  services.speechd.enable = false;
 
   time.timeZone = "Europe/Moscow";
 
-  users.users.equa = {
+  users.users.${username} = {
     isNormalUser = true;
-    extraGroups = [ "wheel" "networkmanager" "input" ];
+    extraGroups = [
+      "wheel"
+      "networkmanager"
+      "input"
+      "gamemode"
+    ];
   };
 
   nix.settings.experimental-features = [
@@ -29,6 +44,15 @@
     enable = true;
     openFirewall = true;
     settings.PermitRootLogin = "no";
+  };
+
+  nix.settings = {
+    extra-substituters = [
+      "https://hyprland.cachix.org"
+    ];
+    extra-trusted-public-keys = [
+      "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="
+    ];
   };
 
   nix.settings.auto-optimise-store = true;

@@ -1,32 +1,38 @@
-{ config, lib, pkgs, ... }:
-let
-  shell = pkgs.symlinkJoin {
-    name = "quickshell-torii";
-    paths = [ pkgs.quickshell ];
-    nativeBuildInputs = [ pkgs.makeWrapper ];
-    postBuild = ''
-      wrapProgram $out/bin/quickshell \
-        --prefix NIXPKGS_QT6_QML_IMPORT_PATH : "${pkgs.qt6.qtmultimedia}/${pkgs.qt6.qtbase.qtQmlPrefix}" \
-        --prefix QT_PLUGIN_PATH : "${pkgs.qt6.qtmultimedia}/${pkgs.qt6.qtbase.qtPluginPrefix}"
-      rm "$out/bin/qs"
-      ln -s quickshell "$out/bin/qs"
+{ config, pkgs, inputs, ... }:
+
+{
+  home.packages = with pkgs; [
+    inputs.nixpkgs-unstable.legacyPackages.x86_64-linux.matugen
+
+    (writeShellScriptBin "helium-browser" ''
+      exec helium "$@"
+    '')
+
+    jq
+    python3
+    imagemagick
+    gnome-keyring
+    gtk3
+    (tesseract.override { enableLanguages = [ "eng" "rus" "osd" ]; })
+    zbar
+    papirus-icon-theme
+    sound-theme-freedesktop
+    glib.bin
+    file
+  ];
+
+  home.file."apps".source =
+    config.lib.file.mkOutOfStoreSymlink
+      "${config.home.homeDirectory}/nixos-config/home/apps";
+
+  home.activation.seedWallpapers =
+    config.lib.dag.entryAfter [ "writeBoundary" ] ''
+      mkdir -p "$HOME/Pictures/wallpapers"
+      cp -n ${./wallpapers}/* "$HOME/Pictures/wallpapers/"
+      chmod u+w "$HOME/Pictures/wallpapers/"*
     '';
-  };
-in {
-  home.packages = with pkgs; [ shell python3 matugen ffmpeg wl-clipboard pulseaudio ];
-  xdg.configFile."quickshell/torii".source = ./quickshell/torii;
-  xdg.configFile."torii/bin".source = ./torii/bin;
-  home.activation.toriiSeed = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    run mkdir -p "$HOME/Pictures/wallpapers" "$HOME/.config/torii"
-    for image in ${./wallpapers}/*; do
-      target="$HOME/Pictures/wallpapers/$(basename "$image")"
-      if [ ! -e "$target" ]; then run install -m 644 "$image" "$target"; fi
-    done
-    if [ ! -e "$HOME/.config/torii/config.json" ]; then
-      run install -m 644 ${pkgs.writeText "torii-config.json" "{}\n"} "$HOME/.config/torii/config.json"
-    fi
-    if [ ! -e "$HOME/.local/state/torii/theme/tokens.json" ]; then
-      run ${pkgs.coreutils}/bin/env PATH="${lib.makeBinPath [ pkgs.python3 pkgs.matugen pkgs.ffmpeg pkgs.coreutils ]}:$PATH" "$HOME/.config/torii/bin/torii-theme" restore
-    fi
-  '';
+
+  xdg.configFile."torii".source =
+    config.lib.file.mkOutOfStoreSymlink
+      "${config.home.homeDirectory}/nixos-config/home/torii";
 }

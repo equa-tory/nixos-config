@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Copy matching classic Bluetooth pairing keys from a mounted Windows installation."""
+import configparser
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+BLUETOOTH = Path('/var/lib/bluetooth')
+HIVE_SUFFIX = Path('Windows/System32/config/SYSTEM')
+MAC = re.compile(r'^[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}$')
+REGED = 'reged'
+
+
+def run(*args):
+    return subprocess.run(args, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def windows_hives():
+    data = json.loads(run('findmnt', '--json', '--list', '-o', 'TARGET').stdout)
+    return sorted({str(Path(fs['target']) / HIVE_SUFFIX) for fs in data['filesystems']
+                   if fs.get('target') and (Path(fs['target']) / HIVE_SUFFIX).is_file()})
+
+
+def export(hive, key):
+    with tempfile.TemporaryDirectory(prefix='torii-bt-') as directory:
+        output = Path(directory) / 'export.reg'
+        run(REGED, '-x', str(hive), r'HKEY_LOCAL_MACHINE\SYSTEM', key, str(output))
+        return output.read_text(errors='replace') if output.exists() else ''
+
+
+def windows_keys(data):
+    # reged wraps long hex values using backslash-newline.
+    data = re.sub(r'\\\r?\n\s*', '', data)
+    result = {}
+    for match in re.finditer(r'(?im)^"([0-9a-f]{12})"=hex:([^\r\n]*)', data):
+        try:
+            key = bytes.fromhex(match.group(2).replace(',', ' '))
+        except ValueError:
+            continue
+        if len(key) == 16:
+            result[match.group(1).upper()] = key.hex().upper()
+    return result
+
+
+def sync(hive):
+    selected = export(hive, r'\Select')
+    match = re.search(r'(?im)^"Current"=dword:([0-9a-f]+)', selected)
+    if not match:
+        raise RuntimeError('Cannot determine the active Windows control set.')
+    control = int(match.group(1), 16)
+    changes = []
+    paired = matched = 0
+    for adapter in BLUETOOTH.iterdir():
+        if not adapter.is_dir() or not MAC.fullmatch(adapter.name):
+            continue
+        regpath = rf'\ControlSet{control:03d}\Services\BTHPORT\Parameters\Keys\{adapter.name.replace(":", "").lower()}'
+        keys = windows_keys(export(hive, regpath))
+        for device in adapter.iterdir():
+            info = device / 'info'
+            if not MAC.fullmatch(device.name) or not info.is_file():
+                continue
+            paired += 1
+            key = keys.get(device.name.replace(':', '').upper())
+            if not key:
+                continue
+            text = info.read_text()
+            pattern = r'(?ms)(^\[LinkKey\]\r?\n(?:(?!\[).)*?^Key=)([0-9A-Fa-f]+)'
+            old = re.search(pattern, text)
+            if not old:
+                continue
+            matched += 1
+            if old.group(2).upper() != key:
+                changes.append((info, re.sub(pattern, lambda m: m.group(1) + key, text, count=1)))
+    if not changes:
+        if matched:
+            print(f'Already in sync: {matched} classic Bluetooth device(s) matched.')
+        else:
+            print(f'No matching classic Bluetooth pairings found among {paired} Linux device(s).')
+            print('Pair a device in both systems first.')
+        print('Bluetooth LE-only pairings are not supported.')
+        return
+    subprocess.run(['systemctl', 'stop', 'bluetooth.service'], check=True)
+    try:
+        for info, content in changes:
+            backup = info.with_name('info.backup-' + time.strftime('%Y%m%d-%H%M%S'))
+            shutil.copy2(info, backup)
+            fd, name = tempfile.mkstemp(prefix='.info-', dir=info.parent)
+            try:
+                with os.fdopen(fd, 'w') as f:
+                    f.write(content)
+                os.chmod(name, info.stat().st_mode & 0o777)
+                os.replace(name, info)
+            finally:
+                if os.path.exists(name):
+                    os.unlink(name)
+    finally:
+        subprocess.run(['systemctl', 'start', 'bluetooth.service'], check=True)
+    print(f'Synced {len(changes)} device(s); matched {matched} classic Bluetooth pairing(s).')
+    print('Bluetooth restarted. Connect your device from the Bluetooth menu.')
+    print('Bluetooth LE-only pairings are not supported.')
+
+
+def main():
+    global REGED
+    if len(sys.argv) == 4 and sys.argv[1] == '--sync':
+        if os.geteuid() != 0:
+            raise RuntimeError('Administrator access is required.')
+        REGED = sys.argv[3]
+        sync(Path(sys.argv[2]))
+        return
+    if len(sys.argv) != 1:
+        raise RuntimeError('Unexpected arguments.')
+    hives = windows_hives()
+    if not hives:
+        raise RuntimeError('No mounted Windows installation found. Mount its drive and try again.')
+    if len(hives) == 1:
+        hive = hives[0]
+        print('Windows installation:', Path(hive).parents[3], flush=True)
+    else:
+        print('Choose a Windows installation:')
+        for i, hive in enumerate(hives, 1):
+            print(f'  {i}. {Path(hive).parents[3]}')
+        choice = input('Number (Enter to cancel): ').strip()
+        if not choice:
+            return
+        if not choice.isdigit() or not 1 <= int(choice) <= len(hives):
+            raise RuntimeError('Invalid selection.')
+        hive = hives[int(choice) - 1]
+    print('Administrator access is required. Bluetooth will restart if keys need updating.', flush=True)
+    reged = shutil.which('reged')
+    if not reged:
+        raise RuntimeError('Windows registry reader is not installed; rebuild the NixOS configuration.')
+    subprocess.run(['sudo', sys.executable, os.path.realpath(__file__), '--sync', hive, reged], check=True)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as e:
+        print('Bluetooth sync failed:', e, file=sys.stderr)
+        sys.exit(1)

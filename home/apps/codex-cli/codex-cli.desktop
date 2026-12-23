@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Codex CLI
+Comment=AI coding assistant
+Icon=utilities-terminal
+Exec=kitty --title "Codex CLI" zsh -ic "cd && cx"
+Terminal=false

@@ -318,6 +318,7 @@ Item {
         if (results.length === 0) return;
         if (ctx) { const r = results[selected].node; if (r.run) r.run(); return; }
         const n = results[selected].node;
+        if (right && n.secondaryAction) { n.secondaryAction(); return; }
         const menu = n.children !== undefined;
         if (menu && (right || !n.run)) { enter(n, results[selected].chain); return; }
         if (!n.run) return;
@@ -652,6 +653,12 @@ Item {
                     text: row.node.slider !== undefined ? root.sliderText(row.node) : (row.node.badge || "")
                     color: Theme.accent
                 }
+                Label {
+                    id: secondaryAction
+                    visible: row.node.secondaryAction !== undefined
+                    text: "[ " + (row.node.secondaryLabel || "Start") + " ]"
+                    color: row.sel ? Theme.accent : Theme.fgDim
+                }
                 Glyph {
                     visible: row.modelData.pinned === true
                     text: Icons.pin
@@ -685,7 +692,14 @@ Item {
                     if (pressed && row.node.slider) drag(mouse.x);
                     else if (root.mouseMoved(rowMouse, mouse.x, mouse.y) && root.selected !== row.index) { root.selected = row.index; root.remember(); }
                 }
-                onClicked: { root.selected = row.index; if (!row.node.slider) root.activate(false); }
+                onClicked: mouse => {
+                    root.selected = row.index;
+                    if (row.node.slider) return;
+                    const p = secondaryAction.mapFromItem(rowMouse, mouse.x, mouse.y);
+                    if (secondaryAction.visible && p.x >= 0 && p.x < secondaryAction.width && p.y >= 0 && p.y < secondaryAction.height)
+                        row.node.secondaryAction();
+                    else root.activate(false);
+                }
             }
         }
     }

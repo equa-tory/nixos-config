@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=waybridge
+Comment=TUI: waybridge
+Icon=utilities-terminal
+Exec=kitty --title waybridge sh -c "exec ~/apps/waybridge/run.sh"
+Terminal=false
+X-Torii-Tui=true

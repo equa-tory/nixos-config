@@ -48,8 +48,7 @@ Singleton {
     function run(item) {
         if (item.kind === "app") {
             // torii-apps opens it (Terminal=true entries like cliamp run in kitty; uwsm's own terminal wrapper breaks with kitty)
-            const entry = DesktopEntries.applications.values.find(e => e.id === item.id);
-            if (entry) entry.execute();
+            Quickshell.execDetached({ command: [Config.home + "/.config/torii/bin/torii-apps", "open", item.id], workingDirectory: Config.home });
         } else if (item.kind === "portable") {
             Quickshell.execDetached({ command: wrap(["sh", "-c", 'PATH="$PWD:$PATH"; exec ' + item.exec]), workingDirectory: item.dir });
         } else if (item.kind === "link") {

@@ -260,7 +260,7 @@ def override_for(image):
 def icon_theme(dark):
     """Papirus (soft, rounded) when it is installed, else Breeze. "Papirus-Torii" is Papirus with folders in the accent colour
     (made by folder_icons below)."""
-    if Path("/usr/share/icons/Papirus").is_dir():
+    if Path("/etc/profiles/per-user/equa/share/icons/Papirus").is_dir():
         return "Papirus-Torii"
     return "breeze-dark" if dark else "breeze"
 
@@ -284,7 +284,7 @@ def folder_icons(tokens):
     """~/.local/share/icons/Papirus-Torii: inherits Papirus-Dark/Light and points every blue folder icon at the folder colour
     that matches the accent (what papirus-folders does, but in your home, no root needed)."""
     base = "Papirus-Dark" if tokens.get("mode") != "light" else "Papirus-Light"
-    src = Path("/usr/share/icons") / base
+    src = Path("/etc/profiles/per-user/equa/share/icons") / base
     dst = HOME / ".local/share/icons/Papirus-Torii"
     colour = folder_colour(tokens["accent"])
     marker = dst / ".torii-folder"
@@ -323,7 +323,7 @@ def folder_icons(tokens):
 
 def widget_style():
     """Darkly (rounded, soft Qt style that follows the KDE colour scheme) when it is installed, else Fusion."""
-    for d in ("/usr/lib/qt6/plugins/styles", "/usr/lib64/qt6/plugins/styles"):
+    for d in ("/usr/lib/qt6/plugins/styles", "/etc/profiles/per-user/equa/lib/qt-6/plugins/styles"):
         if any(Path(d).glob("darkly*")):
             return "Darkly"
     return "Fusion"
@@ -372,7 +372,7 @@ def compute(image):
     tint = float(read_config().get("theme", {}).get("tint", 0.15))
     override = override_for(image)
     mode = get_mode()
-    tpl = "shell-only"
+    tpl = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(TEMPLATES.iterdir()) if p.is_file())).hexdigest()[:8]   # a changed template re-renders
     key = hashlib.sha256(f"v4|{digest}|{tint}|{override}|{mode}|{tpl}".encode()).hexdigest()[:16]
     prim, others = palette_args(picture, digest)
     tokens = build_tokens(prim, tint, override, mode, others)
@@ -419,8 +419,17 @@ def write_if_changed(path, data):
 
 
 def render_all(tokens):
-    # Only update Quickshell; leave Hyprland and other applications alone.
-    return ["tokens.json"] if write_if_changed(THEME_DIR / "tokens.json", json.dumps(tokens, indent=2) + "\n") else []
+    changed = []
+    extra = dict(tokens, limineTT="%02x" % round(255 * (1 - limine_settings()["panel"])))   # Limine: TT is transparency, not opacity
+    for tpl in sorted(TEMPLATES.iterdir()):
+        if tpl.is_file() and write_if_changed(THEME_DIR / tpl.name, render(tpl.read_text(), extra)):
+            changed.append(tpl.name)
+    if write_if_changed(THEME_DIR / "tokens.json", json.dumps(tokens, indent=2) + "\n"):
+        changed.append("tokens.json")
+    limine_wallpaper(tokens)
+    if icon_theme(True) == "Papirus-Torii":
+        folder_icons(tokens)
+    return changed
 
 
 def limine_settings():
@@ -530,7 +539,31 @@ def ensure_qt_conf():
 
 
 def run_hooks():
-    pass  # Quickshell watches tokens.json directly.
+    if os.environ.get("TORII_NO_HOOKS"):          # installers / tests: write files only, touch no running app
+        return
+    hypr = THEME_DIR / "hypr.lua"
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and hypr.exists():
+        # a leading "--" comment would be parsed by hyprctl as a flag
+        code = "\n".join(l for l in hypr.read_text().splitlines() if not l.lstrip().startswith("--"))
+        sh("hyprctl", "eval", code)
+    if running("kitty"):
+        sh("pkill", "-USR1", "-x", "kitty")
+    if running("cava"):
+        sh("pkill", "-USR2", "-x", "cava")           # cava reloads its colours on SIGUSR2
+    for sock in glob.glob(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid()), "nvim.*.0")):
+        sh("nvim", "--server", sock, "--remote-expr", 'luaeval("require(\'torii_theme\').reload()")')
+    if sh("tmux", "has-session"):
+        sh("tmux", "source-file", "-q", str(THEME_DIR / "tmux.conf"))
+    ensure_gtk_links()
+    ensure_qt_conf()
+    ensure_kde_link()
+    if os.environ.get("DBUS_SESSION_BUS_ADDRESS") or os.environ.get("XDG_RUNTIME_DIR"):
+        tk = json.loads((THEME_DIR / "tokens.json").read_text())
+        sh("gsettings", "set", "org.gnome.desktop.interface", "color-scheme",
+           "prefer-dark" if tk["mode"] == "dark" else "prefer-light")
+        sh("gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", tk["gtkTheme"])
+    if Path("/etc/chromium/policies/managed/torii-theme.json").exists() and running("helium"):
+        sh("helium-browser", "--refresh-platform-policy", "--no-startup-window")
 
 
 # ------------------------------------------------------------------ commands

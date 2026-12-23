@@ -6,19 +6,21 @@ import sys
 
 
 def drives():
-    result = subprocess.run(["lsblk", "--json", "--paths", "--output",
-                             "PATH,TYPE,FSTYPE,LABEL,UUID,SIZE,MOUNTPOINTS"],
+    result = subprocess.run(["lsblk", "--json", "--tree", "--paths", "--output",
+                             "PATH,TYPE,FSTYPE,LABEL,UUID,SIZE,MOUNTPOINTS,MODEL"],
                             check=True, capture_output=True, text=True)
     found = []
 
-    def visit(device):
+    def visit(device, parent_model=""):
+        model = (device.get("model") or parent_model or "").strip()
         if device.get("fstype") not in (None, "", "swap") and device.get("type") in ("part", "disk"):
             mounts = [m for m in device.get("mountpoints", []) or [] if m]
             found.append({"path": device["path"], "label": device.get("label"),
                           "uuid": device.get("uuid"), "fstype": device["fstype"],
-                          "size": device["size"], "mount": mounts[0] if mounts else ""})
+                          "size": device["size"], "model": model,
+                          "mount": mounts[0] if mounts else ""})
         for child in device.get("children", []):
-            visit(child)
+            visit(child, model)
 
     for disk in json.loads(result.stdout)["blockdevices"]:
         visit(disk)

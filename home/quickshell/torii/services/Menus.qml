@@ -1055,9 +1055,9 @@ Singleton {
                 const drives = fDrives.data;
                 if (!drives) return [{ id: "loading", name: "Loading drives…" }];
                 if (!drives.length) return [{ id: "empty", name: "No filesystems found" }];
-                return drives.map(d => ({ id: d.path, name: d.label || d.path, glyph: Icons.folder,
+                return drives.map(d => ({ id: d.path, name: [d.label || (d.model ? "Unnamed volume" : "Drive"), d.model, d.size].filter(Boolean).join(" · "), glyph: Icons.folder,
                     badge: d.mount ? "Mounted" : d.fstype,
-                    sub: d.path + " · " + d.size + (d.mount ? " · " + d.mount : " · Enter to mount"),
+                    sub: d.path + (d.mount ? " · " + d.mount : " · Enter to mount"),
                     run: () => {
                         if (d.mount) { app(["dolphin", d.mount]); return; }
                         if (driveTerminal.running) { say("Close the drive window first"); return; }

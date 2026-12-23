@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""List filesystems and mount a selected one through UDisks."""
+import json
+import subprocess
+import sys
+
+
+def drives():
+    result = subprocess.run(["lsblk", "--json", "--paths", "--output",
+                             "PATH,TYPE,FSTYPE,LABEL,UUID,SIZE,MOUNTPOINTS"],
+                            check=True, capture_output=True, text=True)
+    found = []
+
+    def visit(device):
+        if device.get("fstype") not in (None, "", "swap") and device.get("type") in ("part", "disk"):
+            mounts = [m for m in device.get("mountpoints", []) or [] if m]
+            found.append({"path": device["path"], "label": device.get("label"),
+                          "uuid": device.get("uuid"), "fstype": device["fstype"],
+                          "size": device["size"], "mount": mounts[0] if mounts else ""})
+        for child in device.get("children", []):
+            visit(child)
+
+    for disk in json.loads(result.stdout)["blockdevices"]:
+        visit(disk)
+    return found
+
+
+try:
+    devices = drives()
+    if sys.argv[1:] == ["list"]:
+        print(json.dumps(devices))
+    elif len(sys.argv) == 3 and sys.argv[1] == "mount":
+        device = next((d for d in devices if d["path"] == sys.argv[2]), None)
+        if not device or device["mount"]:
+            sys.exit("Drive is unavailable or already mounted. Refresh the list.")
+        print("Mounting", device["label"] or device["path"], flush=True)
+        result = subprocess.run(["udisksctl", "mount", "-b", device["path"]])
+        if result.returncode and device["fstype"].lower() == "ntfs":
+            print("\nIf Windows did not shut down cleanly or the filesystem needs repair:")
+            print("In Windows, identify this volume by label and size:", device["label"] or "(no label)", device["size"])
+            print("UUID:", device["uuid"] or "unknown")
+            print("Run chkdsk <drive-letter>: /f as administrator, then fully shut down Windows.")
+            print("If Windows Fast Startup is enabled, disable it before sharing the drive.")
+        sys.exit(result.returncode)
+    else:
+        sys.exit("Usage: torii-drives list | mount DEVICE")
+except (OSError, subprocess.CalledProcessError, ValueError) as error:
+    print("Could not inspect drives:", error, file=sys.stderr)
+    sys.exit(1)

@@ -94,6 +94,7 @@ Singleton {
     JsonFetch { id: fHomeAssistant; command: [root.bin("torii-homeassistant"), "status"]; onDataChanged: root.bump() }
     JsonFetch { id: fRemotePower; command: [root.bin("torii-remote-power"), "status"]; onDataChanged: root.bump() }
     JsonFetch { id: fBootSystems; command: [root.bin("torii-boot-systems"), "list"]; onDataChanged: root.bump() }
+    JsonFetch { id: fDrives; command: ["python3", root.bin("torii-drives"), "list"]; onDataChanged: root.bump() }
     property var emojiNodes: []
     readonly property var allFetch: [fBrowser, fFiles, fTerminal, fEditor, fEmoji, fProcs, fSounds, fRules, fWins, fSpecials, fSyncApps, fSyncStatus, fBootImgs, fTrans, fHypr, fMons, fRecApps, fClean, fBig, fCalSync, fGit, fWeb, fTui, fLearnHypr, fLearnTmux, fLearnNvim, fNotes, fHomeAssistant, fRemotePower, fBootSystems]
     Connections { target: Theme; function onModeChanged() { root.bump(); } }
@@ -1045,6 +1046,28 @@ Singleton {
             { id: "suspend", name: "Sleep", glyph: Icons.sleep, keep: true, run: () => confirm("Suspend", ["systemctl", "suspend"]) } ] };
     }
 
+    Process { id: driveTerminal; onExited: code => fDrives.refresh() }
+    function drivesMenu() {
+        return { id: "drives", name: "Drives", glyph: Icons.folder,
+            sub: "Mount a drive and see its location", keywords: "mount disk ntfs usb storage steam",
+            onOpen: () => fDrives.refresh(), children: () => {
+                fDrives.ensure();
+                const drives = fDrives.data;
+                if (!drives) return [{ id: "loading", name: "Loading drives…" }];
+                if (!drives.length) return [{ id: "empty", name: "No filesystems found" }];
+                return drives.map(d => ({ id: d.path, name: d.label || d.path, glyph: Icons.folder,
+                    badge: d.mount ? "Mounted" : d.fstype,
+                    sub: d.path + " · " + d.size + (d.mount ? " · " + d.mount : " · Enter to mount"),
+                    run: () => {
+                        if (d.mount) { app(["dolphin", d.mount]); return; }
+                        if (driveTerminal.running) { say("Close the drive window first"); return; }
+                        const command = 'python3 "$1" mount "$2"; printf "\\nPress Enter to close "; read -r _';
+                        driveTerminal.command = Apps.wrap(["kitty", "--class", "torii-float", "--title", "Mount drive", "sh", "-c", command, "sh", bin("torii-drives"), d.path]);
+                        driveTerminal.running = true;
+                    } }));
+            } };
+    }
+
     Process { id: bootSystemsTerminal; onExited: code => fBootSystems.refresh() }
     function bootSystemsTerm(title, action, id) {
         if (bootSystemsTerminal.running) { say("Close the boot systems window first"); return; }
@@ -1100,7 +1123,7 @@ Singleton {
     // ================= Setup
     function setupMenu() {
         return { id: "setup", name: "Setup", glyph: Icons.cog, sub: "Configs, defaults, night light, network",
-                 children: () => [configsMenu(), defaultsMenu(), nightMenu(), widgetsMenu(), appearanceMenu(), wallpapersMenu(), homeAssistantMenu(), remotePowerMenu(), bootMenu(), snapshotsMenu(), windowsMenu(), searchMenu(), calendarSetupMenu(), soundsMenu(), rulesMenu(), networkMenu(), bluetoothMenu(), audioMenu("input"), audioMenu("output"), mouseNode()] };
+                 children: () => [drivesMenu(), configsMenu(), defaultsMenu(), nightMenu(), widgetsMenu(), appearanceMenu(), wallpapersMenu(), homeAssistantMenu(), remotePowerMenu(), bootMenu(), snapshotsMenu(), windowsMenu(), searchMenu(), calendarSetupMenu(), soundsMenu(), rulesMenu(), networkMenu(), bluetoothMenu(), audioMenu("input"), audioMenu("output"), mouseNode()] };
     }
 
     function remotePowerAction(action) {

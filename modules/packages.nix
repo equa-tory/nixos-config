@@ -23,5 +23,6 @@
     codex
     openssh
     rsync
+    python3
   ];
 }

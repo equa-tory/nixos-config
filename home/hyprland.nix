@@ -9,6 +9,7 @@
     brightnessctl
     hyprpicker
     hyprsunset
+    wayfreeze
     wf-recorder
     ydotool
     wtype

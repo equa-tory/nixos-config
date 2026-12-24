@@ -56,6 +56,19 @@ def running():
     return sh("pgrep", "-x", "hyprsunset").returncode == 0
 
 
+def start_color_service(cmd):
+    """Keep the color controller alive after the calling timer service exits."""
+    executable = shutil.which(cmd[0])
+    if not executable:
+        print(f"torii-nightlight: {cmd[0]} not found", file=sys.stderr)
+        return False
+    result = sh("systemd-run", "--user", "--quiet", "--collect", "--service-type=exec",
+                "--", executable, *cmd[1:])
+    if result.returncode:
+        print(f"torii-nightlight: could not start {cmd[0]}: {result.stderr.strip()}", file=sys.stderr)
+    return result.returncode == 0
+
+
 SHADERS = [STATE.with_name("nightlight-a.frag"), STATE.with_name("nightlight-b.frag")]
 PIDFILE = STATE.with_name("nightlight.pid")
 
@@ -244,9 +257,7 @@ def push_ctm(s):
     if sh("pgrep", "-x", "torii-ctm").returncode != 0:
         sh("pkill", "-x", "hyprsunset")                 # one program at a time owns the colour matrices
         time.sleep(0.2)
-        cmd = [str(CTM_BIN), str(CTM_FILE)]
-        subprocess.Popen(["uwsm", "app", "--"] + cmd if shutil.which("uwsm") else cmd,
-                         stdout=subprocess.DEVNULL, stderr=open(STATE.with_name("nightlight-ctm.log"), "w"), start_new_session=True)
+        start_color_service([str(CTM_BIN), str(CTM_FILE)])
 
 
 def push(s):
@@ -283,8 +294,8 @@ def push(s):
     if not running():
         if not s["on"]:
             return
-        subprocess.Popen(["uwsm", "app", "--", "hyprsunset"] if sh("which", "uwsm").returncode == 0 else ["hyprsunset"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        if not start_color_service(["hyprsunset"]):
+            return
         for _ in range(30):
             if running():
                 break
